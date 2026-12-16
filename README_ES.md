@@ -4,6 +4,8 @@
   <img src="https://raw.githubusercontent.com/akbar1378ese-blip/bettercallakbar2/refs/heads/main/media/logo.png" alt="bettercallakbar2 Logo" width="260">
 </p>
 
+<h1 align="center">bettercallakbar2</h1>
+
 Este proyecto es una versión mejorada del panel **[3X-UI](https://github.com/MHSanaei/3x-ui)** (versión 2.9.3). El objetivo de este proyecto es agregar diversos protocolos y ofrecerlo como un panel integral con soporte para las funciones de **Xray-core**.
 
 ![Vista general](https://raw.githubusercontent.com/akbar1378ese-blip/bettercallakbar2/refs/heads/main/media/overview.png)

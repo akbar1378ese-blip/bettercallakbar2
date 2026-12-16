@@ -4,6 +4,8 @@
   <img src="https://raw.githubusercontent.com/akbar1378ese-blip/bettercallakbar2/refs/heads/main/media/logo.png" alt="bettercallakbar2 Logo" width="260">
 </p>
 
+<h1 align="center">bettercallakbar2</h1>
+
 本项目是 **[3X-UI](https://github.com/MHSanaei/3x-ui)** 面板（2.9.3 版本）的增强版。本项目旨在添加多种协议，并将其打造成一个支持 **Xray-core** 各项功能的综合性面板。
 
 ![总览](https://raw.githubusercontent.com/akbar1378ese-blip/bettercallakbar2/refs/heads/main/media/overview.png)

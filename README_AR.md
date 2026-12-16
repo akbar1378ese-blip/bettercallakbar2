@@ -4,6 +4,8 @@
   <img src="https://raw.githubusercontent.com/akbar1378ese-blip/bettercallakbar2/refs/heads/main/media/logo.png" alt="bettercallakbar2 Logo" width="260">
 </p>
 
+<h1 align="center">bettercallakbar2</h1>
+
 هذا المشروع هو نسخة مُطوّرة من لوحة **[3X-UI](https://github.com/MHSanaei/3x-ui)** (الإصدار 2.9.3). يهدف هذا المشروع إلى إضافة بروتوكولات مختلفة وتقديمه كلوحة شاملة مع دعم إمكانيات **Xray-core**.
 
 ![نظرة عامة](https://raw.githubusercontent.com/akbar1378ese-blip/bettercallakbar2/refs/heads/main/media/overview.png)

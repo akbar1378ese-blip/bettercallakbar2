@@ -4,6 +4,8 @@
   <img src="https://raw.githubusercontent.com/akbar1378ese-blip/bettercallakbar2/refs/heads/main/media/logo.png" alt="bettercallakbar2 Logo" width="260">
 </p>
 
+<h1 align="center">bettercallakbar2</h1>
+
 این پروژه، یک نسخه‌ی ارتقایافته از پنل **[3X-UI](https://github.com/MHSanaei/3x-ui)** (نسخه‌ی 2.9.3) هستش.  هدف این پروژه اضافه کردن پروتکل های مختلف و راه اندازی بصورت یک پنل جامعه با پشتیبانی از قابلیت های **Xray-core**  هستش
 
 ![نمای کلی](https://raw.githubusercontent.com/akbar1378ese-blip/bettercallakbar2/refs/heads/main/media/overview.png)
