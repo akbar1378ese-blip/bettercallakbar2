@@ -443,6 +443,95 @@ func applyWireguardClients(settings map[string]any, enabledFor func(email string
 	settings["peers"] = out
 }
 
+// WgxrayClientLink is one device's shareable wireguard:// parameters for an
+// Xray-native wireguard inbound. Same shape the panel's own inbound.js
+// getWireguardLink builds: client private key as userinfo, server key/address/mtu
+// as query params. One entry per device, because each device has its own keypair
+// and its own tunnel address.
+type WgxrayClientLink struct {
+	DeviceIndex  int
+	PrivateKey   string
+	PublicKey    string // server public key
+	Address      string
+	PresharedKey string
+	MTU          int
+	Host         string
+	Port         int
+}
+
+// RenderWireguardXrayLinks returns the wireguard:// source fields for each device
+// of one account on an Xray-native wireguard inbound. Mirrors the parsing in
+// RenderWireguardXrayConfigs so the link and the .conf describe the same device.
+func RenderWireguardXrayLinks(inbound *model.Inbound, email, endpointHost string) ([]WgxrayClientLink, error) {
+	if inbound == nil || inbound.Protocol != model.WireGuard {
+		return nil, common.NewError("not an Xray wireguard inbound")
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(inbound.Settings), &raw); err != nil {
+		return nil, err
+	}
+	serverPub := strings.TrimSpace(jsonString(raw["pubKey"]))
+	if serverPub == "" {
+		if priv, err := wgtypes.ParseKey(jsonString(raw["secretKey"])); err == nil {
+			serverPub = priv.PublicKey().String()
+		}
+	}
+	if serverPub == "" {
+		return nil, nil
+	}
+	mtu := 1420
+	var mtuNum float64
+	if err := json.Unmarshal(raw["mtu"], &mtuNum); err == nil && mtuNum > 0 {
+		mtu = int(mtuNum)
+	}
+
+	var clients []map[string]json.RawMessage
+	if cb, ok := raw["clients"]; ok {
+		_ = json.Unmarshal(cb, &clients)
+	}
+	var target map[string]json.RawMessage
+	for _, c := range clients {
+		if accountKey(jsonString(c["email"])) == accountKey(email) {
+			target = c
+			break
+		}
+	}
+	if target == nil {
+		return nil, common.NewErrorf("%s is not a client of inbound %d", email, inbound.Id)
+	}
+
+	var slots []map[string]json.RawMessage
+	if db, ok := target["devices"]; ok {
+		_ = json.Unmarshal(db, &slots)
+	}
+	var addrs []string
+	if ab, ok := target["addresses"]; ok {
+		_ = json.Unmarshal(ab, &addrs)
+	}
+
+	out := make([]WgxrayClientLink, 0, len(slots))
+	for i, d := range slots {
+		if i >= len(addrs) {
+			break
+		}
+		priv := strings.TrimSpace(jsonString(d["privKey"]))
+		if priv == "" {
+			continue
+		}
+		out = append(out, WgxrayClientLink{
+			DeviceIndex:  i,
+			PrivateKey:   priv,
+			PublicKey:    serverPub,
+			Address:      strings.TrimSpace(addrs[i]),
+			PresharedKey: strings.TrimSpace(jsonString(d["psk"])),
+			MTU:          mtu,
+			Host:         endpointHost,
+			Port:         inbound.Port,
+		})
+	}
+	return out, nil
+}
+
 // WgxrayClientConfig is one device's WireGuard configuration.
 //
 // The field NAMES are WgcClientConfig's, not new ones, because the panel renders both

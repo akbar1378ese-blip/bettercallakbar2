@@ -535,6 +535,13 @@ func isJSONZero(v any) bool {
 		return !t
 	case float64:
 		return t == 0
+	case int:
+		return t == 0
+	case int64:
+		return t == 0
+	case json.Number:
+		f, err := t.Float64()
+		return err == nil && f == 0
 	case []any:
 		return len(t) == 0
 	case map[string]any:
@@ -551,12 +558,42 @@ func compactJSON(v any) string {
 	return string(blob)
 }
 
+// entryInt64 reads a numeric field out of a client entry map. It must accept every
+// numeric type an entry can carry: settings unmarshalled from JSON hold float64,
+// while the HTTP client API's normalizeClientEntry (and entries rendered straight
+// from an Account) hold int64/int. Reading only float64 turned a MirzaBot create
+// with totalGB/expiryTime into an account with unlimited traffic and no expiry.
+func entryInt64(entry map[string]any, key string) (int64, bool) {
+	v, ok := entry[key]
+	if !ok || v == nil {
+		return 0, false
+	}
+	switch n := v.(type) {
+	case float64:
+		return int64(n), true
+	case float32:
+		return int64(n), true
+	case int:
+		return int64(n), true
+	case int32:
+		return int64(n), true
+	case int64:
+		return n, true
+	case json.Number:
+		if i, err := n.Int64(); err == nil {
+			return i, true
+		}
+		if f, err := n.Float64(); err == nil {
+			return int64(f), true
+		}
+	}
+	return 0, false
+}
+
 // entrySlotOr mirrors slotOr for a raw settings entry.
 func entrySlotOr(entry map[string]any, listIndex int) int {
-	if v, has := entry["slot"]; has {
-		if f, ok := v.(float64); ok && f >= 0 {
-			return int(f)
-		}
+	if n, ok := entryInt64(entry, "slot"); ok && n >= 0 {
+		return int(n)
 	}
 	return listIndex
 }
@@ -566,10 +603,8 @@ func entrySlotOr(entry map[string]any, listIndex int) int {
 func newAccountFromEntry(entry map[string]any) *model.Account {
 	str := func(k string) string { v, _ := entry[k].(string); return v }
 	num := func(k string) int64 {
-		if f, ok := entry[k].(float64); ok {
-			return int64(f)
-		}
-		return 0
+		n, _ := entryInt64(entry, k)
+		return n
 	}
 	boolean := func(k string) bool { v, _ := entry[k].(bool); return v }
 	// The nullable ones cannot use num: it answers 0 for an absent key, and 0 is a real
@@ -577,11 +612,11 @@ func newAccountFromEntry(entry map[string]any) *model.Account {
 	// An absent key, an explicit null and a non-number all read as nil, which is the
 	// value that means inherit.
 	nullableInt := func(k string) *int {
-		f, ok := entry[k].(float64)
+		n, ok := entryInt64(entry, k)
 		if !ok {
 			return nil
 		}
-		v := int(f)
+		v := int(n)
 		return &v
 	}
 
@@ -618,11 +653,11 @@ func mergeAccountFields(account *model.Account, entry map[string]any, inboundId 
 	if v, ok := entry["subId"].(string); ok {
 		record("subId", account.SubID, v)
 	}
-	if f, ok := entry["totalGB"].(float64); ok {
-		record("totalGB", fmt.Sprint(account.TotalGB), fmt.Sprint(int64(f)))
+	if n, ok := entryInt64(entry, "totalGB"); ok {
+		record("totalGB", fmt.Sprint(account.TotalGB), fmt.Sprint(n))
 	}
-	if f, ok := entry["expiryTime"].(float64); ok {
-		record("expiryTime", fmt.Sprint(account.ExpiryTime), fmt.Sprint(int64(f)))
+	if n, ok := entryInt64(entry, "expiryTime"); ok {
+		record("expiryTime", fmt.Sprint(account.ExpiryTime), fmt.Sprint(n))
 	}
 	if v, ok := entry["enable"].(bool); ok {
 		record("enable", fmt.Sprint(account.Enable), fmt.Sprint(v))

@@ -161,14 +161,54 @@ func (s *SubService) GetSubs(subId string, host string) ([]string, int64, xray.C
 				// getLink).
 				ct, accountBacked, _ := s.resolveTraffic(inbound, client.Email)
 				usage.add(client.Email, ct, accountBacked)
-				if link := s.getLink(inbound, client.Email); link != "" {
-					result = append(result, link)
+				for _, line := range strings.Split(s.getLink(inbound, client.Email), "\n") {
+					if line != "" {
+						result = append(result, line)
+					}
 				}
 			}
 		}
 	}
 
+	// MirzaBot validates a panel's subscription link by fetching it and checking
+	// that the FIRST decoded line starts with a scheme it knows. Inbounds are walked
+	// in id order, so a WireGuard/MTProto/SSH entry with a lower id than an Xray
+	// entry used to put wireguard:// / tg:// / ssh:// first and made MirzaBot reject
+	// the whole subscription as invalid. Keep the importable lines, but stable-sort
+	// the schemes MirzaBot recognises ahead of the rest so any Xray config in the
+	// subscription leads.
+	sortSubscriptionLinks(result)
+
 	return result, usage.lastOnline, usage.result(), nil
+}
+
+// mirzabotKnownSubSchemes matches the protocol list in MirzaBot's GeturlNewx
+// subscription-link validation. A first line with one of these schemes is accepted.
+var mirzabotKnownSubSchemes = map[string]bool{
+	"vmess":     true,
+	"vless":     true,
+	"trojan":    true,
+	"ss":        true,
+	"hysteria":  true,
+	"hysteria2": true,
+	"socks":     true,
+}
+
+func subscriptionLinkRank(link string) int {
+	if i := strings.Index(link, "://"); i > 0 {
+		if mirzabotKnownSubSchemes[strings.ToLower(link[:i])] {
+			return 0
+		}
+	}
+	return 1
+}
+
+// sortSubscriptionLinks stably moves links with a MirzaBot-recognised scheme to the
+// front, preserving the inbound-order of links within each group.
+func sortSubscriptionLinks(links []string) {
+	slices.SortStableFunc(links, func(a, b string) int {
+		return subscriptionLinkRank(a) - subscriptionLinkRank(b)
+	})
 }
 
 // getInboundsBySubId returns every enabled inbound holding a client with this subId.
@@ -203,7 +243,7 @@ func (s *SubService) getInboundsBySubId(subId string) ([]*model.Inbound, error) 
 			JSON_EACH(CASE WHEN JSON_VALID(inbounds.settings)
 				THEN JSON_EXTRACT(inbounds.settings, '$.clients') ELSE '[]' END) AS client
 		WHERE
-			protocol in ('vmess','vless','trojan','shadowsocks','hysteria','hysteria2','anytls','tuic','naive','mtproto','ssh','wg-c','awg','gre','openvpn','l2tp','pptp','openconnect','sstp','ikev2')
+			protocol in ('vmess','vless','trojan','shadowsocks','hysteria','hysteria2','anytls','tuic','naive','mtproto','ssh','wireguard','wg-c','awg','gre','openvpn','l2tp','pptp','openconnect','sstp','ikev2')
 			AND JSON_EXTRACT(client.value, '$.subId') = ? AND enable = ?
 	)`, subId, true).Order("id ASC").Find(&inbounds).Error
 	if err != nil {
@@ -279,6 +319,10 @@ func (s *SubService) getLink(inbound *model.Inbound, email string) string {
 		// WireGuard, so these accounts get a working entry. The full-fidelity .conf
 		// still comes from the Clash sub and the per-client modal.
 		return s.genWireguardLink(inbound, email)
+	case "wireguard":
+		// Native Xray WireGuard inbound: peers carry per-device keypairs and tunnel
+		// addresses, so emit one wireguard:// link per device just like wg-c/awg.
+		return s.genWireguardXrayLink(inbound, email)
 	case "openvpn", "l2tp", "pptp", "openconnect", "sstp", "ikev2":
 		// Username/password VPNs have no importable proxy URI at all, so the entry is
 		// a connection card: parseable enough for a client to accept the account and
@@ -576,6 +620,48 @@ func (s *SubService) genWireguardLink(inbound *model.Inbound, email string) stri
 			Host:     net.JoinHostPort(p.Host, strconv.Itoa(p.Port)),
 			RawQuery: q.Encode(),
 			Fragment: s.genRemark(inbound, email, p.Name),
+		}
+		links = append(links, u.String())
+	}
+	return strings.Join(links, "\n")
+}
+
+// genWireguardXrayLink emits importable wireguard:// links for an Xray-native
+// `wireguard` inbound, one per device, in the same shape as genWireguardLink and
+// the panel's own Inbound.getWireguardLink.
+func (s *SubService) genWireguardXrayLink(inbound *model.Inbound, email string) string {
+	host := s.address
+	if l := strings.TrimSpace(inbound.Listen); l != "" && l != "0.0.0.0" {
+		host = l
+	}
+	params, err := service.RenderWireguardXrayLinks(inbound, email, host)
+	if err != nil {
+		logger.Error("SubService - wireguard xray RenderWireguardXrayLinks:", err)
+		return ""
+	}
+	links := make([]string, 0, len(params))
+	for _, p := range params {
+		q := url.Values{}
+		q.Set("publickey", p.PublicKey)
+		if p.Address != "" {
+			q.Set("address", p.Address)
+		}
+		if p.MTU > 0 {
+			q.Set("mtu", strconv.Itoa(p.MTU))
+		}
+		if p.PresharedKey != "" {
+			q.Set("presharedkey", p.PresharedKey)
+		}
+		extra := ""
+		if len(params) > 1 {
+			extra = fmt.Sprintf("Device %d", p.DeviceIndex+1)
+		}
+		u := url.URL{
+			Scheme:   "wireguard",
+			User:     url.User(p.PrivateKey),
+			Host:     net.JoinHostPort(p.Host, strconv.Itoa(p.Port)),
+			RawQuery: q.Encode(),
+			Fragment: s.genRemark(inbound, email, extra),
 		}
 		links = append(links, u.String())
 	}

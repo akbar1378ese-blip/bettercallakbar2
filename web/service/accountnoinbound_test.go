@@ -3,6 +3,7 @@ package service
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mhsanaei/3x-ui/v2/database"
 	"github.com/mhsanaei/3x-ui/v2/database/model"
@@ -176,6 +177,84 @@ func TestAnAccountCanBeCreatedOnNoInbound(t *testing.T) {
 	if !listed(listedEmails(t, svc), email) {
 		t.Error("an account created on no inbound is not on the Clients page, which is the " +
 			"only place it could ever be given one")
+	}
+}
+
+// MirzaBot's /panel/api/clients/add normalizes client entry numbers to int64 before
+// calling SaveAccountWithoutInbound. newAccountFromEntry used to read only float64,
+// so totalGB and expiryTime were read as 0: the created account and its traffic row
+// came out with unlimited volume and no expiry.
+func TestSaveAccountWithoutInboundReadsInt64Limits(t *testing.T) {
+	svc := newAccountsDB(t)
+	const email = "api-int64@example.com"
+	vless := seedInboundWithClients(t, model.VLESS, 47391, []map[string]any{})
+	const total = int64(10 << 30)
+	expiry := time.Now().Add(30 * 24 * time.Hour).UnixMilli()
+
+	account, err := svc.SaveAccountWithoutInbound(map[string]any{
+		"email": email, "enable": true, "subId": "sub-api-int64",
+		"id":      "3fa85f64-5717-4562-b3fc-2c963f66afa7",
+		"totalGB": total, "expiryTime": expiry, "tgId": int64(12345),
+		"limitIp": int(2), "reset": int(7),
+		"speedLimitDown": int64(0),
+	})
+	if err != nil {
+		t.Fatalf("SaveAccountWithoutInbound: %v", err)
+	}
+	if account.TotalGB != total || account.ExpiryTime != expiry {
+		t.Errorf("account totalGB/expiryTime = %d/%d, want %d/%d",
+			account.TotalGB, account.ExpiryTime, total, expiry)
+	}
+	if account.TgID != 12345 || account.LimitIP != 2 || account.Reset != 7 {
+		t.Errorf("tgId/limitIp/reset = %d/%d/%d, want 12345/2/7",
+			account.TgID, account.LimitIP, account.Reset)
+	}
+	if account.SpeedLimitDown == nil || *account.SpeedLimitDown != 0 {
+		t.Errorf("speedLimitDown = %v, want pointer to 0 from int64 input", account.SpeedLimitDown)
+	}
+	if account.SpeedLimitUp != nil {
+		t.Errorf("absent speedLimitUp = %v, want nil", account.SpeedLimitUp)
+	}
+
+	traffic := accountTrafficOf(t, email)
+	if traffic.Total != total || traffic.ExpiryTime != expiry {
+		t.Errorf("client_traffics total/expiry = %d/%d, want %d/%d",
+			traffic.Total, traffic.ExpiryTime, total, expiry)
+	}
+
+	if _, err := svc.ApplyMembershipsFrom(email, 0, []int{vless.Id}, nil, true); err != nil {
+		t.Fatalf("ApplyMembershipsFrom: %v", err)
+	}
+	clients := readClients(t, vless.Id)
+	if len(clients) != 1 {
+		t.Fatalf("projected clients = %v, want one", clients)
+	}
+	if got, _ := clients[0]["totalGB"].(float64); int64(got) != total {
+		t.Errorf("projected totalGB = %v, want %d", clients[0]["totalGB"], total)
+	}
+	if got, _ := clients[0]["expiryTime"].(float64); int64(got) != expiry {
+		t.Errorf("projected expiryTime = %v, want %d", clients[0]["expiryTime"], expiry)
+	}
+
+	// The update path goes through the same reader: a second int64 write must move
+	// the account and its counter row rather than reverting them to unlimited.
+	updatedTotal := int64(20 << 30)
+	updatedExpiry := expiry + int64(24*time.Hour/time.Millisecond)
+	updated, err := svc.SaveAccountWithoutInbound(map[string]any{
+		"email": email, "enable": true, "totalGB": updatedTotal,
+		"expiryTime": updatedExpiry, "tgId": int64(999),
+	})
+	if err != nil {
+		t.Fatalf("second SaveAccountWithoutInbound: %v", err)
+	}
+	if updated.TotalGB != updatedTotal || updated.ExpiryTime != updatedExpiry || updated.TgID != 999 {
+		t.Errorf("updated account = total %d, expiry %d, tgId %d; want %d/%d/999",
+			updated.TotalGB, updated.ExpiryTime, updated.TgID, updatedTotal, updatedExpiry)
+	}
+	traffic = accountTrafficOf(t, email)
+	if traffic.Total != updatedTotal || traffic.ExpiryTime != updatedExpiry {
+		t.Errorf("updated client_traffics = %d/%d, want %d/%d",
+			traffic.Total, traffic.ExpiryTime, updatedTotal, updatedExpiry)
 	}
 }
 
