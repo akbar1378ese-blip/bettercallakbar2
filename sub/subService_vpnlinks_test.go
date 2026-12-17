@@ -58,7 +58,7 @@ func TestGetSubsPutsMirzabotRecognisedSchemeFirstWithWireGuardAndOpenVPN(t *test
 	wgcSettings, err := json.Marshal(map[string]any{
 		"serverPubKey": "W6WUZ4OXkeTjygoaWIlMnbZBqibaP2lSFzhUeOQ2kVY=",
 		"mtu":          1420,
-		"ipRanges":     []string{"10.7.0.0/24"},
+		"ipRanges":     []string{"10.7.0.2-10.7.0.254"},
 		"clients": []map[string]any{{
 			"email": email, "enable": true, "subId": subId,
 			"privKey": "CBi/NbmtWR2Uk2jA0KAc4ZM+Q3WkKdBAm0jNs2K5XW4=",
