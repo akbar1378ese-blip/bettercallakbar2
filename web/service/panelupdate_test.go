@@ -95,6 +95,30 @@ func TestProgressReaderSampleSpeed(t *testing.T) {
 	}
 }
 
+// Fork releases carry a suffix tag ("v1.9.6-bettercallakbar2"); only the numeric
+// core decides whether it is newer than the running "1.9.5" so the checkUpdate
+// button actually offers the update.
+func TestVersionNewerHandlesForkSuffixTags(t *testing.T) {
+	for _, tc := range []struct {
+		a, b string
+		want bool
+	}{
+		{"1.9.6-bettercallakbar2", "1.9.5", true},
+		{"v1.9.6-bettercallakbar2", "1.9.5", true},
+		{"1.9.10-bettercallakbar2", "1.9.9", true},
+		{"1.9.5", "1.9.6-bettercallakbar2", false},
+		{"1.9.6-bettercallakbar2", "1.9.6", false},
+		{"1.9.6", "1.9.6-bettercallakbar2", true},
+		{"1.8", "1.8.0", false},
+		{"nightly", "1.8.5", false},
+		{"1.9.0", "nightly", false},
+	} {
+		if got := versionNewer(tc.a, tc.b); got != tc.want {
+			t.Errorf("versionNewer(%q, %q) = %v, want %v", tc.a, tc.b, got, tc.want)
+		}
+	}
+}
+
 // Cancel is only legal during the download. Once installing starts, the DB snapshot
 // and binary swap must run to completion.
 func TestCancelPanelUpdateGating(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -90,45 +91,107 @@ func (s *ServerService) CheckPanelUpdate() (*PanelUpdateInfo, error) {
 	info := &PanelUpdateInfo{Current: cur, Latest: cur}
 
 	client := &http.Client{Timeout: 10 * time.Second}
+	rel, apiErr := fetchLatestRelease(client)
+	tag := rel.TagName
+	notes := rel.Body
+	publishedAt := rel.PublishedAt
+	htmlURL := rel.HTMLURL
+
+	if apiErr != nil {
+		// The unauthenticated API allows only 60 requests/hour per IP, which a
+		// shared VPS address can exhaust. Fall back to the /releases/latest
+		// redirect, which has no such limit; it only yields the tag, so the
+		// release notes stay empty rather than failing the whole check.
+		redirectTag, redirectErr := latestReleaseTagViaRedirect(client)
+		if redirectErr != nil {
+			return info, apiErr
+		}
+		tag = redirectTag
+		htmlURL = "https://github.com/" + panelRepo + "/releases/tag/" + redirectTag
+	}
+
+	latest := strings.TrimPrefix(strings.TrimSpace(tag), "v")
+	if latest != "" {
+		info.Latest = latest
+	}
+	info.Available = versionNewer(latest, cur)
+
+	notes = strings.TrimSpace(notes)
+	if len(notes) > panelNotesLimit {
+		notes = notes[:panelNotesLimit] + "\n..."
+	}
+	info.Notes = notes
+	info.PublishedAt = publishedAt
+	info.URL = htmlURL
+	return info, nil
+}
+
+// fetchLatestRelease asks the GitHub API for the repository's latest release.
+func fetchLatestRelease(client *http.Client) (Release, error) {
+	var rel Release
 	req, err := http.NewRequest(http.MethodGet, panelLatestAPI, nil)
 	if err != nil {
-		return info, err
+		return rel, err
 	}
 	req.Header.Set("User-Agent", "vpn-ui") // GitHub API rejects requests without a UA
 	req.Header.Set("Accept", "application/vnd.github+json")
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return info, err
+		return rel, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return info, fmt.Errorf("GitHub API returned status %d", resp.StatusCode)
+		return rel, fmt.Errorf("GitHub API returned status %d", resp.StatusCode)
 	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return info, err
+		return rel, err
 	}
-	var rel Release
 	if err := json.Unmarshal(body, &rel); err != nil {
-		return info, err
+		return rel, err
 	}
+	return rel, nil
+}
 
-	latest := strings.TrimPrefix(strings.TrimSpace(rel.TagName), "v")
-	if latest != "" {
-		info.Latest = latest
+// latestReleaseTagViaRedirect resolves the latest release tag from the HTML
+// releases/latest redirect without touching the rate-limited API.
+func latestReleaseTagViaRedirect(client *http.Client) (string, error) {
+	noFollow := *client
+	noFollow.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		return http.ErrUseLastResponse
 	}
-	info.Available = versionNewer(latest, cur)
-
-	notes := strings.TrimSpace(rel.Body)
-	if len(notes) > panelNotesLimit {
-		notes = notes[:panelNotesLimit] + "\n..."
+	req, err := http.NewRequest(http.MethodGet, "https://github.com/"+panelRepo+"/releases/latest", nil)
+	if err != nil {
+		return "", err
 	}
-	info.Notes = notes
-	info.PublishedAt = rel.PublishedAt
-	info.URL = rel.HTMLURL
-	return info, nil
+	req.Header.Set("User-Agent", "vpn-ui")
+	resp, err := noFollow.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	loc := resp.Header.Get("Location")
+	if loc == "" {
+		return "", fmt.Errorf("GitHub releases/latest returned status %d with no redirect", resp.StatusCode)
+	}
+	const marker = "/releases/tag/"
+	i := strings.Index(loc, marker)
+	if i < 0 {
+		return "", fmt.Errorf("unexpected GitHub releases/latest redirect: %s", loc)
+	}
+	tag := strings.Trim(loc[i+len(marker):], "/")
+	if q := strings.IndexAny(tag, "?#"); q >= 0 {
+		tag = tag[:q]
+	}
+	if unescaped, err := url.PathUnescape(tag); err == nil {
+		tag = unescaped
+	}
+	if tag == "" {
+		return "", fmt.Errorf("empty release tag in redirect: %s", loc)
+	}
+	return tag, nil
 }
 
 // Self-update phases, as polled by the overview.
@@ -635,17 +698,36 @@ func restartPanel(exe string) {
 	}
 }
 
+// splitVersionCore separates a version string into its dotted numeric core and
+// an optional pre-release suffix, so tags like "1.9.6-bettercallakbar2" still
+// compare as 1.9.6 instead of having the suffix turn the patch digit into 0.
+// A leading "v" and build metadata after "+" are ignored.
+func splitVersionCore(v string) (core, pre string) {
+	v = strings.TrimSpace(v)
+	v = strings.TrimPrefix(strings.TrimPrefix(v, "v"), "V")
+	if i := strings.IndexByte(v, '+'); i >= 0 {
+		v = v[:i]
+	}
+	if i := strings.IndexByte(v, '-'); i >= 0 {
+		return v[:i], v[i+1:]
+	}
+	return v, ""
+}
+
 // versionNewer reports whether dotted version a is strictly newer than b (both
-// may carry a leading "v"). Non-numeric or unparseable tags yield false, so a
-// malformed release never spuriously advertises an update.
+// may carry a leading "v" and a pre-release suffix such as "-bettercallakbar2").
+// Only the numeric core orders releases; when the cores are equal a release is
+// newer than its pre-release, and anything else is treated as equal. Non-numeric
+// or unparseable tags yield false, so a malformed release never spuriously
+// advertises an update.
 func versionNewer(a, b string) bool {
-	a = strings.TrimPrefix(strings.TrimSpace(a), "v")
-	b = strings.TrimPrefix(strings.TrimSpace(b), "v")
-	if a == "" {
+	coreA, preA := splitVersionCore(a)
+	coreB, preB := splitVersionCore(b)
+	pa, okA := parseVersionCore(coreA)
+	pb, okB := parseVersionCore(coreB)
+	if !okA || !okB {
 		return false
 	}
-	pa := strings.Split(a, ".")
-	pb := strings.Split(b, ".")
 	n := len(pa)
 	if len(pb) > n {
 		n = len(pb)
@@ -653,14 +735,38 @@ func versionNewer(a, b string) bool {
 	for i := 0; i < n; i++ {
 		var x, y int
 		if i < len(pa) {
-			x, _ = strconv.Atoi(pa[i])
+			x = pa[i]
 		}
 		if i < len(pb) {
-			y, _ = strconv.Atoi(pb[i])
+			y = pb[i]
 		}
 		if x != y {
 			return x > y
 		}
 	}
-	return false
+	// Same numeric core: a final release outranks a pre-release of it. Two
+	// pre-releases of the same core are not ordered (e.g. a fork tag against
+	// the plain binary it ships) so no spurious update is advertised.
+	return preA == "" && preB != ""
+}
+
+// parseVersionCore parses dotted decimal components, rejecting anything that is
+// not purely numeric (so "nightly" cannot accidentally order as 0.0.0).
+func parseVersionCore(core string) ([]int, bool) {
+	if core == "" {
+		return nil, false
+	}
+	parts := strings.Split(core, ".")
+	nums := make([]int, len(parts))
+	for i, part := range parts {
+		if part == "" {
+			return nil, false
+		}
+		n, err := strconv.Atoi(part)
+		if err != nil || n < 0 {
+			return nil, false
+		}
+		nums[i] = n
+	}
+	return nums, true
 }
