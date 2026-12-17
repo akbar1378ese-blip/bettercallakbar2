@@ -1,7 +1,15 @@
 ﻿name: Build release binary
 
+permissions:
+  contents: write
+
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional release tag to attach vpn-ui-amd64 to (e.g. v1.9.7)'
+        required: false
+        type: string
   push:
     tags:
       - 'v*-bettercallakbar2'
@@ -37,3 +45,9 @@ jobs:
           name: vpn-ui-amd64
           path: build/out/vpn-ui-amd64
           if-no-files-found: error
+
+      - name: Attach asset to release
+        if: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.release_tag != '' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.event.inputs.release_tag }}" build/out/vpn-ui-amd64 --repo "${{ github.repository }}" --clobber
