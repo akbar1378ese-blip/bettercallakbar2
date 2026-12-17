@@ -1008,7 +1008,7 @@ func (s *ServerService) GetLogs(count string, level string, syslog string) []str
 		cmd.Stdout = &out
 		err = cmd.Run()
 		if err != nil {
-			return []string{"Failed to run journalctl command! Make sure systemd is available and vpn-ui service is registered."}
+			return []string{"Failed to run journalctl command! Make sure systemd is available and the panel service is registered."}
 		}
 		lines = strings.Split(out.String(), "\n")
 	} else {

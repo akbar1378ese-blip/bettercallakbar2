@@ -113,7 +113,7 @@ func StartControlSocket() error {
 	// having one (same rule as ReapOrphanXray: never touch a live peer).
 	if conn, derr := net.DialTimeout("unix", path, controlDialTimeout); derr == nil {
 		_ = conn.Close()
-		return fmt.Errorf("another vpn-ui panel is already serving %s", path)
+		return fmt.Errorf("another bettercallakbar2 panel is already serving %s", path)
 	}
 	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("remove stale control socket %s: %w", path, err)
@@ -196,7 +196,7 @@ func handleControlCommand(cmd string) ControlResponse {
 
 	switch cmd {
 	case "ping":
-		return ControlResponse{OK: true, Cmd: cmd, Msg: fmt.Sprintf("vpn-ui %s panel is running (pid %d)", config.GetVersion(), os.Getpid())}
+		return ControlResponse{OK: true, Cmd: cmd, Msg: fmt.Sprintf("bettercallakbar2 %s panel is running (pid %d)", config.GetVersion(), os.Getpid())}
 
 	case "xray.start":
 		// Xray has no separate Start: "stopped" means p == nil / !IsRunning, and

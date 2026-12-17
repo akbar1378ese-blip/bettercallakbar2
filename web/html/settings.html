@@ -208,6 +208,7 @@
     el: '#app',
     data: {
       themeSwitcher,
+      perms: PERMS,
       pageTitle: '{{ i18n "menu.settings"}}',
       pageClass: 'settings-page',
       // The caller's own 2FA state, rendered server-side. Not part of allSetting:
@@ -387,7 +388,7 @@
     },
     methods: {
       async loadApiTokens() {
-        const msg = await HttpUtil.get(/panel/setting/apiTokens);
+        const msg = await HttpUtil.get("/panel/setting/apiTokens");
         if (msg.success) {
           this.apiTokens = msg.obj || [];
         }
@@ -401,7 +402,7 @@
       async createApiToken() {
         this.apiTokenBusy = true;
         try {
-          const msg = await HttpUtil.post(/panel/setting/apiTokens/create, this.apiTokenForm);
+          const msg = await HttpUtil.post("/panel/setting/apiTokens/create", this.apiTokenForm);
           if (msg.success) {
             this.apiTokenCreated = msg.obj || {};
             this.apiTokenForm = { name: "", expiresInDays: 0 };
@@ -415,7 +416,7 @@
         }
       },
       async toggleApiToken(record, enabled) {
-        const msg = await HttpUtil.post(/panel/setting/apiTokens/toggle, { id: record.id, enabled: enabled });
+        const msg = await HttpUtil.post("/panel/setting/apiTokens/toggle", { id: record.id, enabled: enabled });
         if (msg.success) {
           await this.loadApiTokens();
         } else {
@@ -423,7 +424,7 @@
         }
       },
       async deleteApiToken(record) {
-        const msg = await HttpUtil.post(/panel/setting/apiTokens/delete, { id: record.id });
+        const msg = await HttpUtil.post("/panel/setting/apiTokens/delete", { id: record.id });
         if (msg.success) {
           await this.loadApiTokens();
           app.$message.success(msg.msg || "ok");

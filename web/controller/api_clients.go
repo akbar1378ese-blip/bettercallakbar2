@@ -1,4 +1,4 @@
-﻿package controller
+package controller
 
 import (
 	"encoding/json"
@@ -400,40 +400,15 @@ func (a *APIClientsController) resolveInboundIDs(ids []int) ([]*model.Inbound, e
 }
 
 func (a *APIClientsController) callerOwnsInbounds(c *gin.Context, ids []int) bool {
-	user := session.GetLoginUser(c)
-	if user == nil {
-		return false
-	}
-	if user.IsSuperAdmin {
-		return true
-	}
-	for _, id := range ids {
-		ok, err := accessService.CanAccessInbound(id, user.Id)
-		if err != nil || !ok {
-			return false
-		}
-	}
-	return true
+	return (&InboundController{}).callerOwnsInbounds(c, ids)
 }
 
 func (a *APIClientsController) callerMayLeaveAccountUnserved(c *gin.Context) bool {
-	user := session.GetLoginUser(c)
-	return user != nil && user.IsSuperAdmin
+	return (&InboundController{}).callerMayLeaveAccountUnserved(c)
 }
 
 func (a *APIClientsController) ensureResellerCanTouch(c *gin.Context, email string) bool {
-	user := session.GetLoginUser(c)
-	if user == nil {
-		return false
-	}
-	if !user.IsReseller {
-		return true
-	}
-	if email == "" {
-		return false
-	}
-	owns, err := resellerService.OwnsClientEmail(email, user.Id)
-	return err == nil && owns
+	return (&InboundController{}).callerMayTouchClient(c, email)
 }
 
 func normalizeClientEntry(entry map[string]any) map[string]any {
@@ -445,11 +420,21 @@ func normalizeClientEntry(entry map[string]any) map[string]any {
 		out[k] = v
 	}
 	// coerce common numeric fields from float64
-	if v, ok := out["totalGB"].(float64); ok { out["totalGB"] = int64(v) }
-	if v, ok := out["expiryTime"].(float64); ok { out["expiryTime"] = int64(v) }
-	if v, ok := out["tgId"].(float64); ok { out["tgId"] = int64(v) }
-	if v, ok := out["limitIp"].(float64); ok { out["limitIp"] = int(v) }
-	if v, ok := out["reset"].(float64); ok { out["reset"] = int(v) }
+	if v, ok := out["totalGB"].(float64); ok {
+		out["totalGB"] = int64(v)
+	}
+	if v, ok := out["expiryTime"].(float64); ok {
+		out["expiryTime"] = int64(v)
+	}
+	if v, ok := out["tgId"].(float64); ok {
+		out["tgId"] = int64(v)
+	}
+	if v, ok := out["limitIp"].(float64); ok {
+		out["limitIp"] = int(v)
+	}
+	if v, ok := out["reset"].(float64); ok {
+		out["reset"] = int(v)
+	}
 	return out
 }
 
@@ -764,20 +749,19 @@ func (a *APIClientsController) updateClient(c *gin.Context) {
 		}
 	}
 
-	if _, err := accountService.SaveAccountWithoutInbound(entry); err != nil {
-		if ticket.Active {
-			_ = resellerService.Rollback(ticket)
-		}
-		a.jsonError(c, "failed to save account", err)
-		return
-	}
-
+	// Carry the account across a rename BEFORE saving the edited entry: the save
+	// looks the account and its counter row up by email, so writing the new email
+	// first would mint a second account and strand the old one and its memberships.
 	var renamed []int
-	if !strings.EqualFold(oldEmail, newEmail) {
+	if oldEmail != newEmail {
 		var rerr error
-		renamed, rerr = accountService.RenameAccount(oldEmail, newEmail)
+		renamed, rerr = a.renameClientIdentity(oldEmail, newEmail)
 		if rerr != nil {
-			logger.Warning("API rename account failed:", rerr)
+			if ticket.Active {
+				_ = resellerService.Rollback(ticket)
+			}
+			a.jsonError(c, "failed to rename client", rerr)
+			return
 		}
 		if ticket.Active {
 			if rerr := resellerService.RenameClient(oldEmail, newEmail); rerr != nil {
@@ -786,18 +770,40 @@ func (a *APIClientsController) updateClient(c *gin.Context) {
 		}
 	}
 
+	if _, err := accountService.SaveAccountWithoutInbound(entry); err != nil {
+		if oldEmail != newEmail {
+			a.rollbackClientRename(oldEmail, newEmail)
+			if ticket.Active {
+				_ = resellerService.RenameClient(newEmail, oldEmail)
+			}
+		}
+		if ticket.Active {
+			_ = resellerService.Rollback(ticket)
+		}
+		a.jsonError(c, "failed to save account", err)
+		return
+	}
+
 	targetEmail := newEmail
 	previous, _ := accountService.InboundIdsForEmail(targetEmail)
-	removable := previous
+	var removable []int
 	if explicitMemberships {
-		removable = []int{}
+		wantedSet := make(map[int]bool, len(requestedMemberships))
+		for _, id := range requestedMemberships {
+			wantedSet[id] = true
+		}
 		for _, id := range previous {
+			if wantedSet[id] {
+				continue
+			}
 			if a.callerOwnsInbounds(c, []int{id}) {
 				removable = append(removable, id)
 			}
 		}
 	}
-	projected, err := accountService.ApplyMembershipsFrom(targetEmail, anchorId, requestedMemberships, removable, explicitMemberships)
+	// Anchor 0: this path writes the account row directly, not an inbound's
+	// settings blob, so there is nothing for the mirror to read back out.
+	projected, err := accountService.ApplyMembershipsFrom(targetEmail, 0, requestedMemberships, removable, explicitMemberships)
 	if err != nil {
 		if ticket.Active {
 			_ = resellerService.Rollback(ticket)
@@ -810,6 +816,47 @@ func (a *APIClientsController) updateClient(c *gin.Context) {
 
 	client, ids, _ := a.accountClientView(targetEmail)
 	c.JSON(http.StatusOK, gin.H{"success": true, "msg": "client updated", "obj": gin.H{"client": client, "inboundIds": ids}})
+}
+
+// renameClientIdentity moves every row keyed on the old email to the new one:
+// the counter row, the IP bindings, the account row and every inbound settings
+// entry that carries the account.
+func (a *APIClientsController) renameClientIdentity(oldEmail, newEmail string) ([]int, error) {
+	db := database.GetDB()
+	oldKey := strings.ToLower(strings.TrimSpace(oldEmail))
+	if err := db.Model(xray.ClientTraffic{}).
+		Where("LOWER(TRIM(email)) = ?", oldKey).
+		Update("email", newEmail).Error; err != nil {
+		return nil, err
+	}
+	if err := a.inboundService.UpdateClientIPs(db, oldEmail, newEmail); err != nil {
+		_ = db.Model(xray.ClientTraffic{}).
+			Where("LOWER(TRIM(email)) = ?", strings.ToLower(strings.TrimSpace(newEmail))).
+			Update("email", oldEmail).Error
+		return nil, err
+	}
+	touched, err := accountService.RenameAccount(oldEmail, newEmail)
+	if err != nil {
+		_ = a.inboundService.UpdateClientIPs(db, newEmail, oldEmail)
+		_ = db.Model(xray.ClientTraffic{}).
+			Where("LOWER(TRIM(email)) = ?", strings.ToLower(strings.TrimSpace(newEmail))).
+			Update("email", oldEmail).Error
+		return nil, err
+	}
+	return touched, nil
+}
+
+func (a *APIClientsController) rollbackClientRename(oldEmail, newEmail string) {
+	db := database.GetDB()
+	_ = db.Model(xray.ClientTraffic{}).
+		Where("LOWER(TRIM(email)) = ?", strings.ToLower(strings.TrimSpace(newEmail))).
+		Update("email", oldEmail).Error
+	if err := a.inboundService.UpdateClientIPs(db, newEmail, oldEmail); err != nil {
+		logger.Warning("rolling back client IP rename failed:", err)
+	}
+	if _, err := accountService.RenameAccount(newEmail, oldEmail); err != nil {
+		logger.Warning("rolling back client account rename failed:", err)
+	}
 }
 
 func (a *APIClientsController) clientIdentityOnInbound(inbound *model.Inbound, email string) string {
@@ -826,25 +873,15 @@ func (a *APIClientsController) clientIdentityOnInbound(inbound *model.Inbound, e
 			continue
 		}
 		switch inbound.Protocol {
-		case model.Trojan, model.Shadowsocks, model.NAIVE, model.ANYTLS:
-			if client.Password != "" {
-				return client.Password
-			}
+		case model.Trojan, model.L2TP, model.PPTP, model.OPENVPN, model.OPENCONNECT, model.SSTP, model.IKEV2, model.ANYTLS, model.NAIVE:
+			return client.Password
+		case model.Shadowsocks:
+			return client.Email
 		case model.Hysteria, model.Hysteria2:
-			if client.Auth != "" {
-				return client.Auth
-			}
-		}
-		if client.ID != "" {
+			return client.Auth
+		default:
 			return client.ID
 		}
-		if client.Password != "" {
-			return client.Password
-		}
-		if client.Email != "" {
-			return client.Email
-		}
-		return ""
 	}
 	return ""
 }
@@ -875,39 +912,30 @@ func (a *APIClientsController) resetTraffic(c *gin.Context) {
 		return
 	}
 
-	// Pick an inbound id for the legacy reset path (it needs one for re-enable hook).
-	inboundId := 0
-	if len(membershipIds) > 0 {
-		inboundId = membershipIds[0]
-	} else {
-		ids, _ := accountService.InboundIdsForEmail(email)
-		if len(ids) > 0 {
-			inboundId = ids[0]
+	// Read the row directly: the legacy ResetClientTraffic resolves it through one
+	// inbound and fails for accounts on several inbounds or on none.
+	var traffic xray.ClientTraffic
+	err = database.GetDB().
+		Where("LOWER(TRIM(email)) = ?", strings.ToLower(strings.TrimSpace(email))).
+		First(&traffic).Error
+	if err != nil {
+		if ticket.Active {
+			_ = resellerService.Rollback(ticket)
 		}
+		a.jsonError(c, "failed to reset traffic", err)
+		return
 	}
-	if inboundId == 0 {
-		// No membership: just reset the traffic row directly.
-		db := database.GetDB()
-		err = db.Model(xray.ClientTraffic{}).Where("LOWER(TRIM(email)) = ?", strings.ToLower(strings.TrimSpace(email))).
-			Updates(map[string]any{"enable": true, "up": 0, "down": 0}).Error
-		if err != nil {
-			if ticket.Active {
-				_ = resellerService.Rollback(ticket)
-			}
-			a.jsonError(c, "failed to reset traffic", err)
-			return
+	wasDisabled := !traffic.Enable
+	if err := a.inboundService.ResetClientTrafficByEmail(traffic.Email); err != nil {
+		if ticket.Active {
+			_ = resellerService.Rollback(ticket)
 		}
-			} else {
-		needRestart, err := a.inboundService.ResetClientTraffic(inboundId, email)
-		if err != nil {
-			if ticket.Active {
-				_ = resellerService.Rollback(ticket)
-			}
-			a.jsonError(c, "failed to reset traffic", err)
-			return
-		}
-		a.reconcileForInbounds(membershipIds, needRestart)
+		a.jsonError(c, "failed to reset traffic", err)
+		return
 	}
+	// A re-enabled account that was switched off has to be pushed back into the
+	// running core; the daemon hooks regenerate every VPN protocol's config.
+	a.reconcileForInbounds(membershipIds, wasDisabled)
 
 	c.JSON(http.StatusOK, gin.H{"success": true, "msg": "traffic reset", "obj": nil})
 }
@@ -1029,6 +1057,3 @@ func (a *APIClientsController) attachClient(c *gin.Context) {
 	a.reconcileForInbounds(unionInboundIds(unionInboundIds(requested, previous), projected), true)
 	c.JSON(http.StatusOK, gin.H{"success": true, "msg": "client attached", "obj": gin.H{"inboundIds": requested}})
 }
-
-
-

@@ -618,7 +618,7 @@ func (s *Server) Start() (err error) {
 	if hostDisp == "" || hostDisp == "0.0.0.0" || hostDisp == "::" {
 		hostDisp = "0.0.0.0"
 	}
-	fmt.Printf("\nvpn-ui panel listening on %s://%s:%d%s\n\n", scheme, hostDisp, port, basePath)
+	fmt.Printf("\nbettercallakbar2 panel listening on %s://%s:%d%s\n\n", scheme, hostDisp, port, basePath)
 
 	s.httpServer = &http.Server{
 		Handler: engine,
