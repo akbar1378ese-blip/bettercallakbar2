@@ -45,6 +45,17 @@ func SetLoginUser(c *gin.Context, user *model.User) {
 	c.Set(loginUserCtxKey, user)
 }
 
+// SetRequestUser caches an authenticated user on the request only, without
+// touching the cookie session. Used by bearer-token auth on /panel/api: the
+// token names its owner, but the request is not a browser login and must not
+// create or modify a session.
+func SetRequestUser(c *gin.Context, user *model.User) {
+	if user == nil {
+		return
+	}
+	c.Set(loginUserCtxKey, user)
+}
+
 // loginUserId returns the session's user id, or 0 when absent or unreadable.
 func loginUserId(c *gin.Context) int {
 	s := sessions.Default(c)

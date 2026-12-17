@@ -2,6 +2,7 @@ package controller
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/mhsanaei/3x-ui/v2/database/model"
 	"github.com/mhsanaei/3x-ui/v2/web/service"
@@ -9,6 +10,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 )
+
+// apiTokenService verifies bearer tokens on /panel/api. Stateless.
+var apiTokenService service.ApiTokenService
 
 // APIController handles the main API routes for the vpn-ui panel, including inbounds and server management.
 type APIController struct {
@@ -25,9 +29,28 @@ func NewAPIController(g *gin.RouterGroup, customGeo *service.CustomGeoService) *
 	return a
 }
 
-// checkAPIAuth is a middleware that returns 404 for unauthenticated API requests
-// to hide the existence of API endpoints from unauthorized users
+// checkAPIAuth accepts either a browser cookie session or an API token in
+// `Authorization: Bearer <token>`, and otherwise returns 404 for unauthenticated
+// API requests to hide the existence of API endpoints from unauthorized users.
+//
+// A bearer request that is presented but invalid answers 401 JSON rather than
+// 404: a scripted client (MirzaBot) needs to tell "your token is wrong" apart
+// from "this endpoint does not exist", and no cookie session is touched.
 func (a *APIController) checkAPIAuth(c *gin.Context) {
+	if header := strings.TrimSpace(c.GetHeader("Authorization")); header != "" {
+		parts := strings.SplitN(header, " ", 2)
+		if len(parts) == 2 && strings.EqualFold(parts[0], "Bearer") {
+			user, err := apiTokenService.Authenticate(parts[1])
+			if err != nil {
+				pureJsonMsg(c, http.StatusUnauthorized, false, err.Error())
+				c.Abort()
+				return
+			}
+			session.SetRequestUser(c, user)
+			c.Next()
+			return
+		}
+	}
 	if !session.IsLogin(c) {
 		c.AbortWithStatus(http.StatusNotFound)
 		return
@@ -51,6 +74,10 @@ func (a *APIController) initRouter(g *gin.RouterGroup, customGeo *service.Custom
 	clients := api.Group("/clients")
 	clients.Use(requirePerm(model.PermAccessInbounds))
 	NewClientsController(clients)
+	// The 3x-ui v3 / MirzaBot-compatible client API on the same group. Its
+	// static /list and /assignable routes belong to the Clients page above; the
+	// rest are registered by NewAPIClientsController.
+	NewAPIClientsController(clients)
 
 	// Server API
 	server := api.Group("/server")

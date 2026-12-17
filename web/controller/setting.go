@@ -105,6 +105,92 @@ func (a *SettingController) initRouter(g *gin.RouterGroup) {
 	g.POST("/ssl/sync", requireSuperAdmin(), a.sslSync)
 	g.POST("/ssl/auto-renew", requireSuperAdmin(), a.sslAutoRenew)
 	g.POST("/ssl/nickname", requireSuperAdmin(), a.sslNickname)
+
+	// API tokens for the /panel/api surface (MirzaBot / 3x-ui v3 clients).
+	// Reading the list rides the PermPanelSettings gate above; minting, toggling
+	// and revoking carry requireSuperAdmin() inline, because a token acts as its
+	// owner across the whole client API and no delegated bit stands in for that.
+	g.GET("/apiTokens", a.listApiTokens)
+	g.POST("/apiTokens/create", requireSuperAdmin(), a.createApiToken)
+	g.POST("/apiTokens/toggle", requireSuperAdmin(), a.toggleApiToken)
+	g.POST("/apiTokens/delete", requireSuperAdmin(), a.deleteApiToken)
+}
+
+// listApiTokens returns the caller's API tokens (all of them for a super admin),
+// redacted: only the prefix and last four characters are ever shown.
+func (a *SettingController) listApiTokens(c *gin.Context) {
+	user := session.GetLoginUser(c)
+	tokens, err := apiTokenService.List(user.Id, user.IsSuperAdmin)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.apiTokens.loadFailed"), err)
+		return
+	}
+	jsonObj(c, tokens, nil)
+}
+
+type apiTokenCreateForm struct {
+	Name          string `json:"name" form:"name"`
+	ExpiresInDays int    `json:"expiresInDays" form:"expiresInDays"`
+}
+
+// createApiToken mints a token and returns its plaintext ONCE, in this response.
+func (a *SettingController) createApiToken(c *gin.Context) {
+	user := session.GetLoginUser(c)
+	form := &apiTokenCreateForm{}
+	if err := c.ShouldBind(form); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.apiTokens.createFailed"), err)
+		return
+	}
+	var expiresAt *time.Time
+	if form.ExpiresInDays > 0 {
+		t := time.Now().Add(time.Duration(form.ExpiresInDays) * 24 * time.Hour)
+		expiresAt = &t
+	}
+	created, err := apiTokenService.Create(user.Id, form.Name, expiresAt)
+	if err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.apiTokens.createFailed"), err)
+		return
+	}
+	jsonMsgObj(c, I18nWeb(c, "pages.settings.apiTokens.createSuccess"), created, nil)
+}
+
+type apiTokenToggleForm struct {
+	Id      int  `json:"id" form:"id"`
+	Enabled bool `json:"enabled" form:"enabled"`
+}
+
+// toggleApiToken enables or disables one token.
+func (a *SettingController) toggleApiToken(c *gin.Context) {
+	user := session.GetLoginUser(c)
+	form := &apiTokenToggleForm{}
+	if err := c.ShouldBind(form); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.apiTokens.updateFailed"), err)
+		return
+	}
+	if err := apiTokenService.SetEnabled(user.Id, form.Id, user.IsSuperAdmin, form.Enabled); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.apiTokens.updateFailed"), err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.settings.apiTokens.updateSuccess"), nil)
+}
+
+type apiTokenIdForm struct {
+	Id int `json:"id" form:"id"`
+}
+
+// deleteApiToken revokes one token permanently.
+func (a *SettingController) deleteApiToken(c *gin.Context) {
+	user := session.GetLoginUser(c)
+	form := &apiTokenIdForm{}
+	if err := c.ShouldBind(form); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.apiTokens.deleteFailed"), err)
+		return
+	}
+	if err := apiTokenService.Delete(user.Id, form.Id, user.IsSuperAdmin); err != nil {
+		jsonMsg(c, I18nWeb(c, "pages.settings.apiTokens.deleteFailed"), err)
+		return
+	}
+	jsonMsg(c, I18nWeb(c, "pages.settings.apiTokens.deleteSuccess"), nil)
 }
 
 // serviceStatus returns the current systemd unit state for the panel.

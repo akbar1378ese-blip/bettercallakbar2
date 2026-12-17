@@ -51,8 +51,11 @@ const (
 // Status represents comprehensive system and application status information.
 // It includes CPU, memory, disk, network statistics, and Xray process status.
 type Status struct {
-	T           time.Time `json:"-"`
-	Cpu         float64   `json:"cpu"`
+	T time.Time `json:"-"`
+	// PanelVersion is the running panel version, read by API clients (MirzaBot's
+	// 3x-ui dashboard shows it next to Xray's own version).
+	PanelVersion string    `json:"panelVersion"`
+	Cpu          float64   `json:"cpu"`
 	CpuCores    int       `json:"cpuCores"`
 	LogicalPro  int       `json:"logicalPro"`
 	CpuSpeedMhz float64   `json:"cpuSpeedMhz"`
@@ -365,7 +368,8 @@ func perSecond(current, previous uint64, seconds float64) uint64 {
 func (s *ServerService) GetStatus(lastStatus *Status) *Status {
 	now := time.Now()
 	status := &Status{
-		T: now,
+		T:            now,
+		PanelVersion: config.GetVersion(),
 	}
 
 	// CPU stats

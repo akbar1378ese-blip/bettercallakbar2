@@ -1,4 +1,4 @@
-{{ template "page/head_start" .}}
+﻿{{ template "page/head_start" .}}
 {{ template "page/head_end" .}}
 
 {{ template "page/body_start" .}}
@@ -150,7 +150,15 @@
                         <span class="bo-secnav-label">{{ i18n "pages.settings.sslSettings" }}</span>
                       </button>
                     </div>
-                  </nav>
+                                      <div>
+                      <button type="button" class="bo-secnav-sec" :class="{ 'is-open': sectionKey === '8' }"
+                        :aria-current="sectionKey === '8'"
+                        @click="selectSection('8')">
+                        <a-icon type="key"></a-icon>
+                        <span class="bo-secnav-label">{{ i18n "pages.settings.apiTokens.nav" }}</span>
+                      </button>
+                    </div>
+</nav>
                   <div class="bo-secpanes">
                     <div v-if="sectionMounted['1']" v-show="sectionKey === '1'" data-section="1" :style="{ paddingTop: '20px' }">
                       {{ template "settings/panel/general" . }}
@@ -172,6 +180,9 @@
                     </div>
                     <div v-if="sectionMounted['7']" v-show="sectionKey === '7'" data-section="7" :style="{ paddingTop: '20px' }">
                       {{ template "settings/panel/ssl" . }}
+                    </div>
+                    <div v-if="sectionMounted['8']" v-show="sectionKey === '8'" data-section="8" :style="{ paddingTop: '20px' }">
+                      {{ template "settings/panel/api_tokens" . }}
                     </div>
                   </div>
                 </div>
@@ -287,7 +298,11 @@
       inboundOptions: [],
       remarkModels: { i: 'Inbound', e: 'Email', o: 'Other' },
       remarkSeparators: [' ', '-', '_', '@', ':', '~', '|', ',', '.', '/'],
-      datepickerList: [{ name: 'Gregorian (Standard)', value: 'gregorian' }, { name: 'Jalalian (شمسی)', value: 'jalalian' }],
+      datepickerList: [{ name: 'Gregorian (Standard)', value: 'gregorian' }, { name: 'Jalalian (Ø´Ù…Ø³ÛŒ)', value: 'jalalian' }],
+      apiTokens: [],
+      apiTokenBusy: false,
+      apiTokenCreated: {},
+      apiTokenForm: { name: '', expiresInDays: 0 },
       remarkSample: '',
       defaultFragment: {
         packets: "tlshello",
@@ -323,21 +338,21 @@
       ],
       directIPsOptions: [
         { label: 'Private IP', value: 'geoip:private' },
-        { label: '🇮🇷 Iran', value: 'geoip:ir' },
-        { label: '🇨🇳 China', value: 'geoip:cn' },
-        { label: '🇷🇺 Russia', value: 'geoip:ru' },
-        { label: '🇻🇳 Vietnam', value: 'geoip:vn' },
-        { label: '🇪🇸 Spain', value: 'geoip:es' },
-        { label: '🇮🇩 Indonesia', value: 'geoip:id' },
-        { label: '🇺🇦 Ukraine', value: 'geoip:ua' },
-        { label: '🇹🇷 Türkiye', value: 'geoip:tr' },
-        { label: '🇧🇷 Brazil', value: 'geoip:br' },
+        { label: 'ðŸ‡®ðŸ‡· Iran', value: 'geoip:ir' },
+        { label: 'ðŸ‡¨ðŸ‡³ China', value: 'geoip:cn' },
+        { label: 'ðŸ‡·ðŸ‡º Russia', value: 'geoip:ru' },
+        { label: 'ðŸ‡»ðŸ‡³ Vietnam', value: 'geoip:vn' },
+        { label: 'ðŸ‡ªðŸ‡¸ Spain', value: 'geoip:es' },
+        { label: 'ðŸ‡®ðŸ‡© Indonesia', value: 'geoip:id' },
+        { label: 'ðŸ‡ºðŸ‡¦ Ukraine', value: 'geoip:ua' },
+        { label: 'ðŸ‡¹ðŸ‡· TÃ¼rkiye', value: 'geoip:tr' },
+        { label: 'ðŸ‡§ðŸ‡· Brazil', value: 'geoip:br' },
       ],
       diretDomainsOptions: [
         { label: 'Private DNS', value: 'geosite:private' },
-        { label: '🇮🇷 Iran', value: 'geosite:category-ir' },
-        { label: '🇨🇳 China', value: 'geosite:cn' },
-        { label: '🇷🇺 Russia', value: 'geosite:category-ru' },
+        { label: 'ðŸ‡®ðŸ‡· Iran', value: 'geosite:category-ir' },
+        { label: 'ðŸ‡¨ðŸ‡³ China', value: 'geosite:cn' },
+        { label: 'ðŸ‡·ðŸ‡º Russia', value: 'geosite:category-ru' },
         { label: 'Apple', value: 'geosite:apple' },
         { label: 'Meta', value: 'geosite:meta' },
         { label: 'Google', value: 'geosite:google' },
@@ -371,6 +386,66 @@
       }
     },
     methods: {
+      async loadApiTokens() {
+        const msg = await HttpUtil.get(/panel/setting/apiTokens);
+        if (msg.success) {
+          this.apiTokens = msg.obj || [];
+        }
+      },
+      formatApiTokenDate(value) {
+        if (!value) return "";
+        const d = new Date(value);
+        if (isNaN(d.getTime())) return value;
+        return d.toLocaleString();
+      },
+      async createApiToken() {
+        this.apiTokenBusy = true;
+        try {
+          const msg = await HttpUtil.post(/panel/setting/apiTokens/create, this.apiTokenForm);
+          if (msg.success) {
+            this.apiTokenCreated = msg.obj || {};
+            this.apiTokenForm = { name: "", expiresInDays: 0 };
+            await this.loadApiTokens();
+            app.$message.success(msg.msg || "ok");
+          } else {
+            app.$message.error(msg.msg || "error");
+          }
+        } finally {
+          this.apiTokenBusy = false;
+        }
+      },
+      async toggleApiToken(record, enabled) {
+        const msg = await HttpUtil.post(/panel/setting/apiTokens/toggle, { id: record.id, enabled: enabled });
+        if (msg.success) {
+          await this.loadApiTokens();
+        } else {
+          app.$message.error(msg.msg || "error");
+        }
+      },
+      async deleteApiToken(record) {
+        const msg = await HttpUtil.post(/panel/setting/apiTokens/delete, { id: record.id });
+        if (msg.success) {
+          await this.loadApiTokens();
+          app.$message.success(msg.msg || "ok");
+        } else {
+          app.$message.error(msg.msg || "error");
+        }
+      },
+      copyApiToken() {
+        const token = this.apiTokenCreated && this.apiTokenCreated.token ? this.apiTokenCreated.token : "";
+        if (!token) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(token).then(() => app.$message.success('{{ i18n "copied" }}'));
+          return;
+        }
+        const ta = document.createElement("textarea");
+        ta.value = token;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+        app.$message.success('{{ i18n "copied" }}');
+      },
       loading(spinning = true) {
         this.loadingStates.spinning = spinning;
       },
@@ -768,6 +843,7 @@
       // fills a panel holding nothing at all, so it can never move one someone chose.
       async sslAfterRun() {
         await this.loadSslStatus();
+      await this.loadApiTokens();
         this.$nextTick(() => this.sslScroll());
         if (this.ssl.failed || this.ssl.op !== 'issue') return;
         // The names have been used. Leaving them in the box invites a second press
@@ -785,6 +861,7 @@
         if (!msg || !msg.success) return;
         this.$message.success('{{ i18n "pages.settings.ssl.toasts.autoAssigned" }}');
         await this.loadSslStatus();
+      await this.loadApiTokens();
         await this.getAllSetting();
       },
       sslApplyState(obj) {
@@ -846,6 +923,7 @@
         this.ssl.busy = false;
         if (!msg || !msg.success) return;
         await this.loadSslStatus();
+      await this.loadApiTokens();
         // webCertFile is a stored setting, so the general panel on screen now
         // shows the old path until it is re-read.
         await this.getAllSetting();
@@ -901,6 +979,7 @@
         if (!msg || !msg.success) return;
         this.ssl.nick.open = false;
         await this.loadSslStatus();
+      await this.loadApiTokens();
       },
       async sslToggleAutoRenew(row, on) {
         this.ssl.busy = true;
@@ -910,6 +989,7 @@
         this.ssl.busy = false;
         if (!msg || !msg.success) return;
         await this.loadSslStatus();
+      await this.loadApiTokens();
       },
       // --- Health -------------------------------------------------------------
       // Whole days, from the nanoseconds the server already computed. Never from
@@ -958,9 +1038,9 @@
         return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
       },
       sslGlyph(item) {
-        if (!item.ok) return '✗';
+        if (!item.ok) return 'âœ—';
         if (item.warn) return '!';
-        return '✓';
+        return 'âœ“';
       },
       sslLineClass(item) {
         if (!item.ok) return 'term-err';
@@ -1536,6 +1616,7 @@
       await this.loadServiceState();
       await this.loadServiceLog();
       await this.loadSslStatus();
+      await this.loadApiTokens();
       // An operation started before this page load is still going server-side, so
       // pick its progress back up rather than showing an idle one. The poll refills
       // the steps from the server's own array, which holds the whole run.
@@ -1551,3 +1632,7 @@
   });
 </script>
 {{ template "page/body_end" .}}
+
+
+
+

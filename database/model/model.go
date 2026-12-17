@@ -3,6 +3,7 @@ package model
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/mhsanaei/3x-ui/v2/util/json_util"
 	"github.com/mhsanaei/3x-ui/v2/xray"
@@ -789,3 +790,26 @@ type AccountInbound struct {
 
 // TableName pins the table name. See Account.TableName.
 func (AccountInbound) TableName() string { return "account_inbounds" }
+
+// ApiToken is a long-lived bearer credential for the /panel/api surface, issued
+// from Settings -> API Tokens. Only the SHA-256 hash is stored: the plaintext
+// token is shown once at creation and can never be read back.
+//
+// Enabled carries no gorm default on purpose (see Account.Enable): GORM treats
+// Go's false zero value as "unset" and would write the default over a token the
+// operator just disabled. Every writer sets it explicitly.
+type ApiToken struct {
+	Id         int        `json:"id" gorm:"primaryKey;autoIncrement"`
+	UserId     int        `json:"userId" gorm:"index;not null"`
+	Name       string     `json:"name" gorm:"not null"`
+	TokenHash  string     `json:"-" gorm:"uniqueIndex;not null"`
+	Prefix     string     `json:"prefix"`
+	Last4      string     `json:"last4"`
+	Enabled    bool       `json:"enabled" gorm:"column:enabled"`
+	ExpiresAt  *time.Time `json:"expiresAt" gorm:"column:expires_at"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	LastUsedAt *time.Time `json:"lastUsedAt" gorm:"column:last_used_at"`
+}
+
+// TableName pins the table name.
+func (ApiToken) TableName() string { return "api_tokens" }

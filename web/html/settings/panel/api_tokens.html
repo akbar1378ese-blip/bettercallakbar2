@@ -1,0 +1,81 @@
+﻿{{define "settings/panel/api_tokens"}}
+<a-collapse default-active-key="1">
+  <a-collapse-panel key="1" header='{{ i18n "pages.settings.apiTokens.title"}}'>
+    <a-alert type="info" show-icon :style="{ marginBottom: '16px' }"
+      message='{{ i18n "pages.settings.apiTokens.infoTitle" }}'
+      description='{{ i18n "pages.settings.apiTokens.infoDesc" }}'>
+    </a-alert>
+
+    <template v-if="apiTokenCreated.token">
+      <a-alert type="success" show-icon :style="{ marginBottom: '16px' }" :closable="true" @close="apiTokenCreated = {}">
+        <template slot="message">{{ i18n "pages.settings.apiTokens.createdTitle" }}</template>
+        <template slot="description">
+          <div style="margin-bottom:8px;">{{ i18n "pages.settings.apiTokens.createdDesc" }}</div>
+          <a-input :value="apiTokenCreated.token" readOnly>
+            <a-icon slot="addonAfter" type="copy" style="cursor:pointer" @click="copyApiToken()"></a-icon>
+          </a-input>
+        </template>
+      </a-alert>
+    </template>
+
+    <template v-if="perms.superAdmin">
+      <a-setting-list-item paddings="small">
+        <template #title>{{ i18n "pages.settings.apiTokens.name" }}</template>
+        <template #control>
+          <a-input v-model="apiTokenForm.name" placeholder='{{ i18n "pages.settings.apiTokens.namePlaceholder" }}'></a-input>
+        </template>
+      </a-setting-list-item>
+      <a-setting-list-item paddings="small">
+        <template #title>{{ i18n "pages.settings.apiTokens.expiresInDays" }}</template>
+        <template #control>
+          <a-input-number :min="0" :step="1" v-model="apiTokenForm.expiresInDays" style="width: 100%"></a-input-number>
+        </template>
+      </a-setting-list-item>
+      <a-setting-list-item paddings="small">
+        <template #title>{{ i18n "pages.settings.apiTokens.create" }}</template>
+        <template #control>
+          <a-button type="primary" :loading="apiTokenBusy" @click="createApiToken()">{{ i18n "pages.settings.apiTokens.createButton" }}</a-button>
+        </template>
+      </a-setting-list-item>
+    </template>
+
+    <a-table :data-source="apiTokens" :row-key="record => record.id" :pagination="false" size="small" :style="{ marginTop: '16px' }">
+      <a-table-column title='{{ i18n "pages.settings.apiTokens.colName" }}' data-index="name" key="name"></a-table-column>
+      <a-table-column title='{{ i18n "pages.settings.apiTokens.colToken" }}' key="token">
+        <template slot-scope="text, record">
+          <code>[[ record.prefix ]]...[[ record.last4 ]]</code>
+        </template>
+      </a-table-column>
+      <a-table-column title='{{ i18n "pages.settings.apiTokens.colStatus" }}' key="status">
+        <template slot-scope="text, record">
+          <a-tag v-if="record.expired" color="red">{{ i18n "pages.settings.apiTokens.expired" }}</a-tag>
+          <a-tag v-else-if="record.enabled" color="green">{{ i18n "pages.settings.apiTokens.active" }}</a-tag>
+          <a-tag v-else color="orange">{{ i18n "pages.settings.apiTokens.disabled" }}</a-tag>
+        </template>
+      </a-table-column>
+      <a-table-column title='{{ i18n "pages.settings.apiTokens.colExpires" }}' key="expiresAt">
+        <template slot-scope="text, record">
+          <span v-if="record.expiresAt">[[ formatApiTokenDate(record.expiresAt) ]]</span>
+          <span v-else>{{ i18n "pages.settings.apiTokens.never" }}</span>
+        </template>
+      </a-table-column>
+      <a-table-column title='{{ i18n "pages.settings.apiTokens.colLastUsed" }}' key="lastUsedAt">
+        <template slot-scope="text, record">
+          <span v-if="record.lastUsedAt">[[ formatApiTokenDate(record.lastUsedAt) ]]</span>
+          <span v-else>-</span>
+        </template>
+      </a-table-column>
+      <a-table-column title='{{ i18n "pages.settings.apiTokens.colActions" }}' key="actions" v-if="perms.superAdmin">
+        <template slot-scope="text, record">
+          <a-space>
+            <a-switch size="small" :checked="record.enabled" @change="toggleApiToken(record, $event)"></a-switch>
+            <a-popconfirm title='{{ i18n "pages.settings.apiTokens.deleteConfirm" }}' @confirm="deleteApiToken(record)">
+              <a-button size="small" type="danger" icon="delete"></a-button>
+            </a-popconfirm>
+          </a-space>
+        </template>
+      </a-table-column>
+    </a-table>
+  </a-collapse-panel>
+</a-collapse>
+{{end}}
