@@ -44,6 +44,12 @@
     labelActive: root.getAttribute('data-label-active') || '',
     labelInactive: root.getAttribute('data-label-inactive') || '',
     labelUnlimited: root.getAttribute('data-label-unlimited') || '',
+    labelNoExpiry: root.getAttribute('data-label-no-expiry') || '',
+    labelKindConfig: root.getAttribute('data-label-kind-config') || '',
+    labelKindWireguard: root.getAttribute('data-label-kind-wireguard') || '',
+    labelKindOpenvpn: root.getAttribute('data-label-kind-openvpn') || '',
+    labelCopyAllDone: root.getAttribute('data-label-copy-all-done') || 'Copied',
+    labelCopyAllEmpty: root.getAttribute('data-label-copy-all-empty') || 'No configs'
   };
   if (data.lastOnlineMs > 0 && data.lastOnlineMs < 10000000000) {
     data.lastOnlineMs *= 1000;
@@ -53,7 +59,7 @@
   var PALETTES = [
     { a1: '#7c3aed', a2: '#d946ef', ac: '#a78bfa', on: '#ffffff', name: 'Purple' },
     { a1: '#059669', a2: '#84cc16', ac: '#34d399', on: '#ffffff', name: 'Green' },
-    { a1: '#d97706', a2: '#facc15', ac: '#fbbf24', on: '#1b1200', name: 'Gold' },
+    { a1: '#d97706', a2: '#facc15', ac: '#fbbf24', on: '#1b1200', name: 'Gold' }
   ];
   var palIdx = 0;
   try {
@@ -69,7 +75,7 @@
     try {
       var opts = {
         year: 'numeric', month: '2-digit', day: '2-digit',
-        hour: '2-digit', minute: '2-digit', hour12: false,
+        hour: '2-digit', minute: '2-digit', hour12: false
       };
       if (data.datepicker === 'jalalian') {
         return new Intl.DateTimeFormat('fa-IR-u-ca-persian', opts).format(d);
@@ -108,11 +114,17 @@
   var expiryStat = document.getElementById('stat-expiry');
   var expiryRing = document.getElementById('expiry-ring');
   var expiryArc = document.getElementById('expiry-arc');
+  var homeExpiry = document.getElementById('home-expiry');
+  var homeDaysLeft = document.getElementById('home-days-left');
   if (data.expireMs > 0) {
-    if (expiryDate) expiryDate.textContent = formatDate(data.expireMs);
+    var formattedExpiry = formatDate(data.expireMs);
+    if (expiryDate) expiryDate.textContent = formattedExpiry;
+    if (homeExpiry) homeExpiry.textContent = formattedExpiry;
     var leftMs = data.expireMs - Date.now();
     var daysLeft = Math.max(0, Math.ceil(leftMs / 86400000));
-    if (expirySub) expirySub.textContent = leftMs > 0 ? daysLeft + ' d' : '';
+    var daysText = leftMs > 0 ? daysLeft + ' d' : '';
+    if (expirySub) expirySub.textContent = daysText;
+    if (homeDaysLeft) homeDaysLeft.textContent = daysText;
     if (expiryRing && expiryArc) {
       expiryRing.classList.add('show');
       var frac = leftMs > 0 ? Math.max(0, Math.min(1, daysLeft / 30)) : 0;
@@ -130,16 +142,20 @@
       if (leftMs <= 0) expiryStat.classList.add('is-danger');
       else if (daysLeft <= 3) expiryStat.classList.add('is-warn');
     }
+  } else {
+    if (homeExpiry) homeExpiry.textContent = data.labelNoExpiry || (expiryDate ? expiryDate.textContent : '');
   }
   var lastOnlineEl = document.getElementById('last-online');
-  if (lastOnlineEl) {
-    lastOnlineEl.textContent = data.lastOnlineMs > 0 ? formatDate(data.lastOnlineMs) : '-';
-  }
+  var homeLastOnline = document.getElementById('home-last-online');
+  var lastOnlineText = data.lastOnlineMs > 0 ? formatDate(data.lastOnlineMs) : '-';
+  if (lastOnlineEl) lastOnlineEl.textContent = lastOnlineText;
+  if (homeLastOnline) homeLastOnline.textContent = lastOnlineText;
 
   // ---------------------------------------------------------------- charts
   var usedBytes = data.downloadByte + data.uploadByte;
   var unlimited = data.totalByte <= 0;
   var pct = unlimited ? 100 : Math.max(0, Math.min(100, (usedBytes / data.totalByte) * 100));
+  var remainPct = unlimited ? 100 : Math.max(0, Math.min(100, ((data.totalByte - usedBytes) / data.totalByte) * 100));
   var ringArc = document.getElementById('usage-ring');
   var pctEl = document.getElementById('usage-pct');
   var donutSvg = document.getElementById('donut-svg');
@@ -181,10 +197,25 @@
       else countUp(pctEl, pct);
     }
     var base = data.totalByte > 0 ? data.totalByte : Math.max(data.downloadByte, data.uploadByte, 1);
+    var dlShare = Math.max(0, Math.min(100, (data.downloadByte / base) * 100));
+    var ulShare = Math.max(0, Math.min(100, (data.uploadByte / base) * 100));
     var dlBar = document.getElementById('bar-dl');
     var ulBar = document.getElementById('bar-ul');
-    if (dlBar) dlBar.style.width = Math.max(0, Math.min(100, (data.downloadByte / base) * 100)).toFixed(2) + '%';
-    if (ulBar) ulBar.style.width = Math.max(0, Math.min(100, (data.uploadByte / base) * 100)).toFixed(2) + '%';
+    if (dlBar) dlBar.style.width = dlShare.toFixed(2) + '%';
+    if (ulBar) ulBar.style.width = ulShare.toFixed(2) + '%';
+    // stats share bars
+    var statsDlBar = document.getElementById('stats-dl-bar');
+    var statsUlBar = document.getElementById('stats-ul-bar');
+    var statsRemBar = document.getElementById('stats-rem-bar');
+    if (statsDlBar) statsDlBar.style.width = dlShare.toFixed(2) + '%';
+    if (statsUlBar) statsUlBar.style.width = ulShare.toFixed(2) + '%';
+    if (statsRemBar) statsRemBar.style.width = remainPct.toFixed(2) + '%';
+    var statsDlVal = document.getElementById('stats-dl-val');
+    var statsUlVal = document.getElementById('stats-ul-val');
+    var statsRemVal = document.getElementById('stats-rem-val');
+    if (statsDlVal) statsDlVal.textContent = Math.round(dlShare) + '%';
+    if (statsUlVal) statsUlVal.textContent = Math.round(ulShare) + '%';
+    if (statsRemVal) statsRemVal.textContent = unlimited ? '∞' : Math.round(remainPct) + '%';
   }
   paintRingColors();
   if (window.requestAnimationFrame) {
@@ -293,7 +324,7 @@
         size: 352,
         level: 'M',
         background: '#ffffff',
-        foreground: '#0b1020',
+        foreground: '#0b1020'
       });
     } catch (e) {
       /* QR failure must never break the page */
@@ -319,7 +350,7 @@
           size: 640,
           level: 'M',
           background: '#ffffff',
-          foreground: '#0b1020',
+          foreground: '#0b1020'
         });
       }
     } catch (e) { /* ignore */ }
@@ -387,23 +418,75 @@
     return 'Link ' + (idx + 1);
   }
 
+  function linkKind(link) {
+    var l = (link || '').toLowerCase();
+    if (l.indexOf('wireguard://') === 0) return data.labelKindWireguard || 'WireGuard';
+    if (l.indexOf('vmess://') === 0) return '⚡ VMess';
+    if (l.indexOf('vless://') === 0) return '⚡ VLESS';
+    if (l.indexOf('trojan://') === 0) return '⚡ Trojan';
+    if (l.indexOf('ss://') === 0) return '⚡ Shadowsocks';
+    if (l.indexOf('hysteria2://') === 0 || l.indexOf('hy2://') === 0) return '⚡ Hysteria2';
+    if (l.indexOf('hysteria://') === 0) return '⚡ Hysteria';
+    if (l.indexOf('tuic://') === 0) return '⚡ TUIC';
+    if (l.indexOf('anytls://') === 0) return '⚡ AnyTLS';
+    if (l.indexOf('naive+') === 0) return '⚡ Naive';
+    if (l.indexOf('tg://') === 0) return '⚡ MTProto';
+    if (l.indexOf('ssh://') === 0) return '⚡ SSH';
+    return data.labelKindConfig || 'Config';
+  }
+
   var linkCards = document.querySelectorAll('.link-card');
-  var linksCount = document.getElementById('links-count');
-  if (linksCount) linksCount.textContent = String(linkCards.length);
+  var linksCountEls = document.querySelectorAll('#links-count, [data-links-count]');
+  for (var c = 0; c < linksCountEls.length; c++) linksCountEls[c].textContent = String(linkCards.length);
   Array.prototype.forEach.call(linkCards, function (card, idx) {
     var code = card.querySelector('.link-url');
     var link = code ? code.textContent.trim() : '';
     var nameEl = card.querySelector('[data-link-name]');
     var protoEl = card.querySelector('[data-link-proto]');
+    var kindEl = card.querySelector('[data-link-kind]');
     if (nameEl) nameEl.textContent = linkName(link, idx);
     if (protoEl) {
       var sep = link.indexOf('://');
       protoEl.textContent = sep > 0 ? link.substring(0, sep) : 'LINK';
     }
+    if (kindEl) kindEl.textContent = linkKind(link);
   });
+
+  function collectAllConfigs() {
+    var out = [];
+    Array.prototype.forEach.call(document.querySelectorAll('.link-url'), function (el) {
+      var t = (el.textContent || '').trim();
+      if (t) out.push(t);
+    });
+    return out.join('\n');
+  }
+  function updateCopyAllCount() {
+    var n = document.querySelectorAll('.link-url').length;
+    Array.prototype.forEach.call(document.querySelectorAll('[data-copy-all-count]'), function (el) {
+      el.textContent = n ? ('(' + n + ')') : '';
+    });
+  }
+  updateCopyAllCount();
 
   // ---------------------------------------------------------------- click handling
   document.addEventListener('click', function (ev) {
+    var copyAllBtn = ev.target.closest ? ev.target.closest('[data-copy-all]') : null;
+    if (copyAllBtn) {
+      ev.preventDefault();
+      var all = collectAllConfigs();
+      if (!all) {
+        showToast('✗');
+        return;
+      }
+      copyText(all).then(function (ok) {
+        showToast(ok ? '✓ ' + data.labelCopyAllDone : '✗');
+        if (!ok) return;
+        copyAllBtn.classList.add('copied');
+        setTimeout(function () { copyAllBtn.classList.remove('copied'); }, 1400);
+      });
+      return;
+    }
+
     var btn = ev.target.closest ? ev.target.closest('[data-copy]') : null;
     if (btn) {
       ev.preventDefault();
@@ -418,6 +501,12 @@
       handleCopy(fromBtn, src ? src.textContent.trim() : '');
       return;
     }
+    var qrUrlBtn = ev.target.closest ? ev.target.closest('[data-qr-url]') : null;
+    if (qrUrlBtn) {
+      ev.preventDefault();
+      openQrModal(qrUrlBtn.getAttribute('data-qr-url') || '', qrUrlBtn.getAttribute('data-qr-label') || 'QR');
+      return;
+    }
     var qrBtn = ev.target.closest ? ev.target.closest('[data-qr-from]') : null;
     if (qrBtn) {
       ev.preventDefault();
@@ -428,11 +517,84 @@
       if (qrText) openQrModal(qrText, nameNode ? nameNode.textContent.trim() : 'QR');
       return;
     }
+    var tabLink = ev.target.closest ? ev.target.closest('[data-tab-link]') : null;
+    if (tabLink) {
+      ev.preventDefault();
+      activateTab(tabLink.getAttribute('data-tab-link') || 'home', true);
+      return;
+    }
     var codeEl = ev.target.closest ? ev.target.closest('.link-url') : null;
     if (codeEl && codeEl.closest('.link-card')) {
       handleCopy(null, codeEl.textContent.trim());
     }
   });
+
+  // ---------------------------------------------------------------- tabs
+  var tabButtons = Array.prototype.slice.call(document.querySelectorAll('[role="tab"][data-tab]'));
+  var tabPanels = Array.prototype.slice.call(document.querySelectorAll('[data-tab-panel]'));
+  function normalizeTab(name) {
+    for (var i = 0; i < tabButtons.length; i++) {
+      if (tabButtons[i].getAttribute('data-tab') === name) return name;
+    }
+    return tabButtons.length ? (tabButtons[0].getAttribute('data-tab') || 'home') : 'home';
+  }
+  function activateTab(name, scroll) {
+    name = normalizeTab(name);
+    for (var i = 0; i < tabButtons.length; i++) {
+      var b = tabButtons[i];
+      var on = b.getAttribute('data-tab') === name;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+      b.setAttribute('tabindex', on ? '0' : '-1');
+    }
+    for (var j = 0; j < tabPanels.length; j++) {
+      var p = tabPanels[j];
+      var show = p.getAttribute('data-tab-panel') === name;
+      if (show) p.removeAttribute('hidden');
+      else p.setAttribute('hidden', '');
+    }
+    try { localStorage.setItem('sub-tab', name); } catch (e) { /* ignore */ }
+    if (history && history.replaceState) {
+      try { history.replaceState(null, '', '#' + name); } catch (e2) { /* ignore */ }
+    } else {
+      location.hash = '#' + name;
+    }
+    if (scroll) {
+      var bar = document.getElementById('sub-tabs');
+      if (bar && bar.scrollIntoView) {
+        try { bar.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' }); } catch (e3) { bar.scrollIntoView(); }
+      }
+    }
+  }
+  if (tabButtons.length) {
+    Array.prototype.forEach.call(tabButtons, function (btn) {
+      btn.addEventListener('click', function () { activateTab(btn.getAttribute('data-tab') || 'home', false); });
+      btn.addEventListener('keydown', function (ev) {
+        var key = ev.key;
+        if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'Home' && key !== 'End') return;
+        ev.preventDefault();
+        var idx = tabButtons.indexOf(btn);
+        if (idx < 0) idx = 0;
+        var next = idx;
+        if (key === 'ArrowRight') next = (idx + 1) % tabButtons.length;
+        if (key === 'ArrowLeft') next = (idx - 1 + tabButtons.length) % tabButtons.length;
+        if (key === 'Home') next = 0;
+        if (key === 'End') next = tabButtons.length - 1;
+        var target = tabButtons[next];
+        if (target) {
+          activateTab(target.getAttribute('data-tab') || 'home', false);
+          if (target.focus) target.focus();
+        }
+      });
+    });
+    var initialTab = 'home';
+    var hash = (location.hash || '').replace(/^#/, '');
+    if (hash) initialTab = hash;
+    else {
+      try { initialTab = localStorage.getItem('sub-tab') || 'home'; } catch (e4) { initialTab = 'home'; }
+    }
+    activateTab(initialTab, false);
+  }
 
   // ---------------------------------------------------------------- apps
   function openUrl(url) {

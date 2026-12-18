@@ -28,6 +28,7 @@ type SettingController struct {
 	panelService   service.PanelService
 	systemdService service.SystemdService
 	sslService     service.SSLService
+	swapService    service.SwapService
 }
 
 // NewSettingController creates a new SettingController and initializes its routes.
@@ -74,6 +75,12 @@ func (a *SettingController) initRouter(g *gin.RouterGroup) {
 	// Writes a systemd unit as root: escalation-class, so no permission bit stands
 	// in for it.
 	g.POST("/service", requireSuperAdmin(), a.saveService)
+
+	// Host swap management. Reading status rides the PermPanelSettings gate above;
+	// creating/removing a swap file and switching host swap is escalation-class, so
+	// every mutation carries requireSuperAdmin() inline for the reason saveService does.
+	g.GET("/swap", a.swapStatus)
+	g.POST("/swap", requireSuperAdmin(), a.applySwap)
 
 	// The SSL certificate manager. Reading rides the PermPanelSettings gate above;
 	// every route that ACTS carries requireSuperAdmin() inline, for the same reason

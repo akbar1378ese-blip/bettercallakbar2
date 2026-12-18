@@ -87,6 +87,12 @@ var defaultValueMap = map[string]string{
 	"externalTrafficInformURI":    "",
 	"xrayOutboundTestUrl":         "https://www.google.com/generate_204",
 	"geofileAutoUpdate":           "true",
+	// DDoS guard defaults. The persisted block list is JSON in ddosGuardBlocks.
+	"ddosGuardEnable":       "false",
+	"ddosGuardAutoBlock":    "true",
+	"ddosGuardThreshold":    "50",
+	"ddosGuardBlockMinutes": "60",
+	"ddosGuardBlocks":       "[]",
 	// Serve the pre-redesign inbound dialog instead of the rail one. Panel-wide,
 	// not per browser: operators asked for it back for their whole team, and a
 	// preference each admin had to find and flip on every device they use is not

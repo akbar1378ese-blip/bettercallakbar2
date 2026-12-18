@@ -43,10 +43,13 @@
       background: var(--bg);
       color: var(--tx);
       font: 15px/1.7 var(--sans);
+      /* clip keeps position: sticky working for the tab bar; hidden is the
+         fallback for browsers that do not know clip. */
       overflow-x: hidden;
+      overflow-x: clip;
       -webkit-font-smoothing: antialiased;
     }
-    button, a { font-family: inherit; }
+    button, a, input { font-family: inherit; }
     :focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
     ::selection { background: rgba(124, 58, 237, 0.45); color: #fff; }
 
@@ -136,6 +139,8 @@
     }
     .panel-sub { color: var(--mu); font-size: 12.5px; }
     .panel-sub b { color: var(--tx); font-family: var(--mono); }
+    .panel-sub .num { font-family: var(--mono); color: var(--tx); }
+    .panel-head-actions { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 
     /* ---------- hero ---------- */
     .hero {
@@ -189,6 +194,7 @@
       word-break: break-all;
     }
     .hero-right { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; min-width: 0; }
+    .hero-topline { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
     .host { font-family: var(--mono); font-size: 12px; color: var(--mu); text-align: end; word-break: break-all; }
     .status-pill {
       display: inline-flex;
@@ -235,7 +241,7 @@
     .pal button[aria-pressed="true"] { border-color: var(--tx); box-shadow: 0 0 10px rgba(255, 255, 255, 0.28); }
 
     /* ---------- buttons ---------- */
-    .btn, .icon-btn, .app-btn {
+    .btn, .icon-btn, .app-btn, .quick-link, .tab {
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -246,14 +252,14 @@
       border: 1px solid var(--bd);
       background: rgba(255, 255, 255, 0.04);
       border-radius: 12px;
-      transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+      transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
     }
-    .btn:hover, .icon-btn:hover, .app-btn:hover {
+    .btn:hover, .icon-btn:hover, .app-btn:hover, .quick-link:hover {
       border-color: var(--ac);
       background: rgba(255, 255, 255, 0.08);
       box-shadow: 0 0 18px rgba(124, 140, 255, 0.16);
     }
-    .btn:active, .icon-btn:active, .app-btn:active { transform: scale(0.97); }
+    .btn:active, .icon-btn:active, .app-btn:active, .quick-link:active { transform: scale(0.97); }
     .btn { padding: 9px 14px; font-size: 13px; }
     .btn svg, .app-btn svg { width: 15px; height: 15px; }
     .btn.primary {
@@ -263,6 +269,7 @@
       font-weight: 600;
     }
     .btn.primary:hover { box-shadow: 0 0 22px -4px var(--a2); background: linear-gradient(135deg, var(--a1), var(--a2)); }
+    .btn.small { padding: 7px 11px; font-size: 12px; border-radius: 10px; }
     .icon-btn { width: 34px; height: 34px; padding: 0; border-radius: 10px; flex: 0 0 auto; color: var(--ac); }
     .icon-btn svg { width: 16px; height: 16px; }
     .icon-btn.copied, .btn.copied {
@@ -270,6 +277,49 @@
       background: linear-gradient(135deg, var(--a1), var(--a2));
       border-color: transparent;
     }
+    .copy-all-btn { padding-block: 10px; }
+    .copy-all-count { font-family: var(--mono); font-size: 11.5px; opacity: 0.85; }
+    .copy-all-count:empty { display: none; }
+
+    /* ---------- tabs ---------- */
+    .tabs {
+      position: sticky;
+      top: 8px;
+      z-index: 20;
+      display: flex;
+      gap: 6px;
+      padding: 8px;
+      overflow-x: auto;
+      scrollbar-width: none;
+      background: rgba(11, 16, 32, 0.84);
+      border: 1px solid var(--bd);
+      border-radius: 16px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+    }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab {
+      flex: 1 0 auto;
+      padding: 9px 14px;
+      border-color: transparent;
+      background: transparent;
+      color: var(--mu);
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.2;
+      white-space: nowrap;
+      border-radius: 11px;
+    }
+    .tab:hover { color: var(--tx); background: rgba(255, 255, 255, 0.06); border-color: transparent; box-shadow: none; }
+    .tab.is-active {
+      color: var(--on);
+      background: linear-gradient(135deg, var(--a1), var(--a2));
+      box-shadow: 0 8px 20px -8px var(--a2);
+    }
+    .tab.is-active:hover { color: var(--on); background: linear-gradient(135deg, var(--a1), var(--a2)); }
+    .tab-panel { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+    .tab-panel[hidden] { display: none; }
 
     /* ---------- quick downloads (config files) ---------- */
     .download-grid {
@@ -290,6 +340,9 @@
       background: linear-gradient(135deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.02));
       color: var(--tx);
       text-decoration: none;
+      font: inherit;
+      text-align: start;
+      cursor: pointer;
       transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
     }
     .dl-card:hover {
@@ -313,6 +366,7 @@
     .dl-ico svg { width: 18px; height: 18px; }
     .dl-body { display: flex; flex-direction: column; min-width: 0; gap: 2px; flex: 1; }
     .dl-title { font-weight: 600; font-size: 14px; line-height: 1.3; }
+    .dl-kind { font-size: 11.5px; color: var(--mu); line-height: 1.45; }
     .dl-file {
       font-family: var(--mono);
       font-size: 11px;
@@ -338,6 +392,7 @@
     .badge-other { color: #b388ff; border-color: rgba(179, 136, 255, 0.4); background: rgba(179, 136, 255, 0.1); }
     .dl-arrow { color: var(--mu); font-family: var(--mono); font-size: 15px; flex: 0 0 auto; }
     .dl-card.proto-proxy .dl-ico { color: #67e8f9; background: rgba(103, 232, 249, 0.1); border-color: rgba(103, 232, 249, 0.35); }
+    .dl-card.proto-proxy .badge { color: #67e8f9; border-color: rgba(103, 232, 249, 0.4); background: rgba(103, 232, 249, 0.1); }
     [dir="rtl"] .dl-arrow { transform: scaleX(-1); }
 
     /* ---------- usage ---------- */
@@ -384,6 +439,70 @@
     .bar-fill.dl { background: linear-gradient(90deg, var(--a1), var(--a2)); box-shadow: 0 0 12px -2px var(--a2); }
     .bar-fill.ul { background: linear-gradient(90deg, #f472b6, #fb923c); box-shadow: 0 0 12px -2px #fb923c; }
 
+    /* home facts + quick links */
+    .home-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .facts-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .fact {
+      background: var(--card-2);
+      border: 1px solid var(--bd);
+      border-radius: 14px;
+      padding: 11px 13px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .fact-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--mu);
+    }
+    .fact-value {
+      font-family: var(--mono);
+      font-size: 17px;
+      font-weight: 700;
+      color: var(--tx);
+      line-height: 1.4;
+      direction: ltr;
+      text-align: start;
+      overflow-wrap: anywhere;
+    }
+    .fact-value.small { font-size: 12.5px; line-height: 1.55; }
+    .fact-sub { font-size: 11px; color: var(--mu); min-height: 15px; direction: ltr; text-align: start; }
+    .quick-links { display: flex; flex-wrap: wrap; gap: 8px; }
+    .quick-link { padding: 8px 11px; font-size: 12.5px; border-radius: 11px; background: var(--trk); }
+    .quick-link:hover { color: var(--tx); }
+
+    .sub-link-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      min-width: 0;
+    }
+    .sub-url {
+      flex: 1;
+      min-width: 0;
+      display: block;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.55;
+      color: var(--mu);
+      background: rgba(0, 0, 0, 0.28);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      border-radius: 10px;
+      padding: 9px 11px;
+      word-break: break-all;
+      direction: ltr;
+      text-align: left;
+    }
+    .sub-link-actions { display: flex; gap: 8px; flex: 0 0 auto; align-items: center; }
+
+    /* ---------- stats ---------- */
     .stat-tiles {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
@@ -431,6 +550,18 @@
     }
     .er-val.is-danger { stroke: var(--bad); }
 
+    .share-block { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--bd); }
+    .share-title { font-size: 13px; font-weight: 600; color: var(--tx); margin-bottom: 10px; display: flex; align-items: center; gap: 7px; }
+    .share-list { display: flex; flex-direction: column; gap: 11px; }
+    .share-row { display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+    .share-meta { display: flex; justify-content: space-between; gap: 10px; color: var(--mu); }
+    .share-meta b { color: var(--tx); font-family: var(--mono); font-weight: 600; direction: ltr; }
+    .share-track { height: 7px; border-radius: 999px; background: var(--trk); overflow: hidden; }
+    .share-fill { height: 100%; width: 0; border-radius: inherit; transition: width 1.2s cubic-bezier(0.22, 1, 0.36, 1); }
+    .share-fill.dl { background: linear-gradient(90deg, var(--a1), var(--a2)); }
+    .share-fill.ul { background: linear-gradient(90deg, #f472b6, #fb923c); }
+    .share-fill.rem { background: linear-gradient(90deg, #34d399, #22d3ee); }
+
     /* ---------- QR cards ---------- */
     .qr-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
     .qr-card {
@@ -454,6 +585,7 @@
       color: var(--ac);
       text-align: center;
     }
+    .qr-kind { font-size: 11.5px; color: var(--mu); text-align: center; line-height: 1.45; }
     .qr-frame {
       padding: 9px;
       border-radius: 14px;
@@ -491,7 +623,9 @@
     }
     .link-card:hover { border-color: var(--ac); box-shadow: 0 0 24px -12px var(--a2); }
     .link-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .link-heading { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
     .link-name { font-weight: 600; font-size: 13.5px; overflow-wrap: anywhere; }
+    .link-kind { font-size: 11.5px; color: var(--mu); line-height: 1.45; }
     .link-badges { display: inline-flex; align-items: center; gap: 7px; }
     .link-proto {
       font-family: var(--mono);
@@ -526,8 +660,9 @@
     /* ---------- apps ---------- */
     .apps-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
     .app-group { background: var(--card-2); border: 1px solid var(--bd); border-radius: 18px; padding: 14px; }
-    .app-group-head { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; font-weight: 700; font-size: 14px; }
-    .app-group-head svg { width: 18px; height: 18px; color: var(--ac); }
+    .app-group-head { display: flex; align-items: center; gap: 9px; margin-bottom: 4px; font-weight: 700; font-size: 14px; }
+    .app-group-head svg { width: 18px; height: 18px; color: var(--ac); flex: 0 0 auto; }
+    .app-group-hint { font-size: 11.5px; color: var(--mu); margin-bottom: 10px; }
     .app-btns { display: flex; flex-wrap: wrap; gap: 8px; }
     .app-btn {
       padding: 8px 11px;
@@ -547,6 +682,53 @@
       color: #fff;
       font: 700 11px/1 var(--sans);
       font-style: normal;
+    }
+
+    /* ---------- guide ---------- */
+    .guide-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .guide-card {
+      background: var(--card-2);
+      border: 1px solid var(--bd);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      min-width: 0;
+    }
+    .guide-num {
+      width: 26px;
+      height: 26px;
+      display: grid;
+      place-items: center;
+      border-radius: 9px;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--on);
+      background: linear-gradient(135deg, var(--a1), var(--a2));
+      box-shadow: 0 0 16px -4px var(--a2);
+    }
+    .guide-title { font-size: 13.5px; font-weight: 600; color: var(--tx); line-height: 1.45; }
+    .guide-body { font-size: 12.5px; color: var(--mu); line-height: 1.65; }
+    .guide-section-title {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin: 18px 0 9px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--tx);
+    }
+    .guide-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+    .guide-list li {
+      background: var(--card-2);
+      border: 1px solid var(--bd);
+      border-radius: 12px;
+      padding: 9px 12px;
+      font-size: 12.5px;
+      color: var(--mu);
+      line-height: 1.6;
     }
 
     /* ---------- footer + signature ---------- */
@@ -630,21 +812,32 @@
       opacity: 0;
       pointer-events: none;
       transition: opacity 0.25s ease, transform 0.25s ease;
+      max-width: calc(100vw - 32px);
+      text-align: center;
     }
     #sub-toast.show { opacity: 1; transform: translate(-50%, 0); }
 
     @media (max-width: 760px) {
       .stats-grid { grid-template-columns: 1fr; }
       .hero-right { align-items: flex-start; }
+      .hero-topline { justify-content: flex-start; }
       .host { text-align: start; }
       .wrap { padding: max(16px, env(safe-area-inset-top)) 12px max(22px, env(safe-area-inset-bottom)); gap: 14px; }
       .panel, .hero { padding: 16px; border-radius: 18px; }
       .donut-wrap { width: 170px; height: 170px; }
       .donut-pct { font-size: 27px; }
+      .tabs { top: 6px; border-radius: 14px; padding: 6px; }
     }
     @media (max-width: 560px) {
       .panel-head h2 { font-size: 15.5px; }
       .stat-tiles { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+      .facts-grid { grid-template-columns: 1fr 1fr; }
+      .tab { padding: 8px 11px; font-size: 12px; }
+      .sub-link-row { flex-direction: column; }
+      .sub-link-actions { align-self: flex-end; }
+    }
+    @media (max-width: 380px) {
+      .facts-grid { grid-template-columns: 1fr; }
     }
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
@@ -670,7 +863,13 @@
     data-datepicker="{{ .datepicker }}"
     data-label-active="{{ i18n "subscription.active" }}"
     data-label-inactive="{{ i18n "subscription.inactive" }}"
-    data-label-unlimited="{{ i18n "subscription.unlimited" }}">
+    data-label-unlimited="{{ i18n "subscription.unlimited" }}"
+    data-label-no-expiry="{{ i18n "subscription.noExpiry" }}"
+    data-label-kind-config="{{ i18n "subscription.kindConfig" }}"
+    data-label-kind-wireguard="{{ i18n "subscription.kindWireguard" }}"
+    data-label-kind-openvpn="{{ i18n "subscription.kindOpenvpn" }}"
+    data-label-copy-all-done="{{ i18n "subscription.copyAllDone" }}"
+    data-label-copy-all-empty="{{ i18n "subscription.copyAllEmpty" }}">
     <header class="hero">
       <div class="hero-brand">
         <div class="logo" aria-hidden="true">
@@ -692,93 +891,267 @@
         </div>
       </div>
       <div class="hero-right">
-        <span class="status-pill" id="status-pill"><span id="status-text">{{ i18n "subscription.active" }}</span></span>
-        <div class="pal" id="pal" role="group" aria-label="Theme"></div>
+        <div class="hero-topline">
+          <span class="status-pill" id="status-pill"><span id="status-text">{{ i18n "subscription.active" }}</span></span>
+          <div class="pal" id="pal" role="group" aria-label="Theme"></div>
+        </div>
+        <button type="button" class="btn primary copy-all-btn" data-copy-all>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11.5" height="11.5" rx="2"/><path d="M5.5 15H4.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1H14a1 1 0 0 1 1 1v1"/></svg>
+          <span>{{ i18n "subscription.copyAll" }}</span>
+          <span class="copy-all-count" data-copy-all-count></span>
+        </button>
         <span class="host">{{ .host }}</span>
       </div>
     </header>
 
-    {{ if or .configs .subUrl }}
-    <section class="panel" id="quick-downloads">
-      <div class="panel-head">
-        <h2>{{ i18n "subscription.configFiles" }}</h2>
-        <span class="panel-sub">{{ i18n "subscription.individualLinks" }} + {{ i18n "pages.settings.subSettings" }}</span>
-      </div>
-      <div class="download-grid">
-        {{ range .configs }}
-        <a class="dl-card" href="{{ .Url }}" download="{{ .Filename }}" title="{{ .Filename }}">
-          <span class="dl-ico" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 15v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/><polyline points="7.5 10 12 14.5 16.5 10"/><line x1="12" y1="3" x2="12" y2="14.5"/></svg>
-          </span>
-          <span class="dl-body">
-            {{ if eq .Protocol "openvpn" }}<span class="badge badge-ovpn">OpenVPN</span>
-            {{ else if eq .Protocol "wg-c" }}<span class="badge badge-wg">WireGuard</span>
-            {{ else if eq .Protocol "awg" }}<span class="badge badge-awg">AmneziaWG</span>
-            {{ else if eq .Protocol "gre" }}<span class="badge badge-other">GRE</span>
-            {{ else }}<span class="badge badge-other">Config</span>{{ end }}
-            <span class="dl-title">{{ .Label }}</span>
-            <span class="dl-file">{{ .Filename }}</span>
-          </span>
-          <span class="dl-arrow" aria-hidden="true">↓</span>
-        </a>
-        {{ end }}
-        {{ if .subUrl }}
-        <a class="dl-card proto-proxy" href="#individual-links">
-          <span class="dl-ico" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 6.4l2.5-2.5a4.5 4.5 0 0 0-6.36-6.37"/><path d="M14 10a4.5 4.5 0 0 0-6.4-6.4L5.1 6.1A4.5 4.5 0 0 0 11.46 12.5"/></svg>
-          </span>
-          <span class="dl-body">
-            <span class="badge">Proxy</span>
-            <span class="dl-title">{{ i18n "pages.settings.subSettings" }}</span>
-            <span class="dl-file">{{ .subUrl }}</span>
-          </span>
-          <span class="dl-arrow" aria-hidden="true">→</span>
-        </a>
-        {{ end }}
-      </div>
-    </section>
-    {{ end }}
+    <nav class="tabs" id="sub-tabs" role="tablist" aria-label="{{ i18n "subscription.tabsLabel" }}">
+      <button type="button" class="tab is-active" role="tab" id="tab-home" aria-controls="panel-home" aria-selected="true" tabindex="0" data-tab="home">{{ i18n "subscription.navHome" }}</button>
+      <button type="button" class="tab" role="tab" id="tab-configs" aria-controls="panel-configs" aria-selected="false" tabindex="-1" data-tab="configs">{{ i18n "subscription.navConfigs" }}</button>
+      <button type="button" class="tab" role="tab" id="tab-downloads" aria-controls="panel-downloads" aria-selected="false" tabindex="-1" data-tab="downloads">{{ i18n "subscription.navDownloads" }}</button>
+      <button type="button" class="tab" role="tab" id="tab-stats" aria-controls="panel-stats" aria-selected="false" tabindex="-1" data-tab="stats">{{ i18n "subscription.navStats" }}</button>
+      <button type="button" class="tab" role="tab" id="tab-apps" aria-controls="panel-apps" aria-selected="false" tabindex="-1" data-tab="apps">{{ i18n "subscription.navApps" }}</button>
+      <button type="button" class="tab" role="tab" id="tab-guide" aria-controls="panel-guide" aria-selected="false" tabindex="-1" data-tab="guide">{{ i18n "subscription.navGuide" }}</button>
+    </nav>
 
-    <section class="panel" id="usage-panel">
-      <div class="panel-head">
-        <h2>{{ i18n "usage" }}</h2>
-        <span class="panel-sub">{{ i18n "subscription.totalQuota" }}: <b>{{ .total }}</b></span>
-      </div>
-      <div class="stats-grid">
-        <div class="usage-chart">
-          <div class="donut-wrap" id="donut-wrap">
-            <svg class="donut-ring" id="donut-svg" viewBox="0 0 200 200" role="img" aria-label="{{ i18n "usage" }}">
-              <defs>
-                <linearGradient id="donutGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop id="s1" offset="0%" style="stop-color: var(--a1)"/>
-                  <stop id="s2" offset="100%" style="stop-color: var(--a2)"/>
-                </linearGradient>
-              </defs>
-              <circle class="donut-track" cx="100" cy="100" r="80" pathLength="100"/>
-              <circle class="donut-value" id="usage-ring" cx="100" cy="100" r="80" pathLength="100" stroke-dasharray="0 100"/>
-              <g class="orb" aria-hidden="true">
-                <circle class="bd" cx="100" cy="20" r="6.5"/>
-                <circle class="bd" cx="100" cy="20" r="4.9" opacity="0.55" transform="rotate(-9 100 100)"/>
-                <circle class="bd" cx="100" cy="20" r="3.6" opacity="0.3" transform="rotate(-18 100 100)"/>
-                <circle class="bd" cx="100" cy="20" r="2.6" opacity="0.15" transform="rotate(-27 100 100)"/>
-                <animateTransform attributeName="transform" type="rotate" from="0 100 100" to="360 100 100" dur="7s" repeatCount="indefinite"/>
-              </g>
-            </svg>
-            <div class="donut-center">
-              <span class="donut-pct" id="usage-pct">0%</span>
-              <span class="donut-cap">{{ i18n "usage" }}</span>
+    <!-- ============ Home: usage chart + useful info ============ -->
+    <div class="tab-panel" id="panel-home" role="tabpanel" aria-labelledby="tab-home" data-tab-panel="home">
+      <section class="panel" id="usage-panel">
+        <div class="panel-head">
+          <h2>{{ i18n "subscription.homeOverview" }}</h2>
+          <span class="panel-sub">{{ i18n "subscription.totalQuota" }}: <b>{{ .total }}</b></span>
+        </div>
+        <div class="stats-grid">
+          <div class="usage-chart">
+            <div class="donut-wrap" id="donut-wrap">
+              <svg class="donut-ring" id="donut-svg" viewBox="0 0 200 200" role="img" aria-label="{{ i18n "usage" }}">
+                <defs>
+                  <linearGradient id="donutGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop id="s1" offset="0%" style="stop-color: var(--a1)"/>
+                    <stop id="s2" offset="100%" style="stop-color: var(--a2)"/>
+                  </linearGradient>
+                </defs>
+                <circle class="donut-track" cx="100" cy="100" r="80" pathLength="100"/>
+                <circle class="donut-value" id="usage-ring" cx="100" cy="100" r="80" pathLength="100" stroke-dasharray="0 100"/>
+                <g class="orb" aria-hidden="true">
+                  <circle class="bd" cx="100" cy="20" r="6.5"/>
+                  <circle class="bd" cx="100" cy="20" r="4.9" opacity="0.55" transform="rotate(-9 100 100)"/>
+                  <circle class="bd" cx="100" cy="20" r="3.6" opacity="0.3" transform="rotate(-18 100 100)"/>
+                  <circle class="bd" cx="100" cy="20" r="2.6" opacity="0.15" transform="rotate(-27 100 100)"/>
+                  <animateTransform attributeName="transform" type="rotate" from="0 100 100" to="360 100 100" dur="7s" repeatCount="indefinite"/>
+                </g>
+              </svg>
+              <div class="donut-center">
+                <span class="donut-pct" id="usage-pct">0%</span>
+                <span class="donut-cap">{{ i18n "usage" }}</span>
+              </div>
+            </div>
+            <div class="bar-list">
+              <div class="bar-row">
+                <div class="bar-meta"><span>{{ i18n "subscription.downloaded" }}</span><b>{{ .download }}</b></div>
+                <div class="bar-track"><div class="bar-fill dl" id="bar-dl"></div></div>
+              </div>
+              <div class="bar-row">
+                <div class="bar-meta"><span>{{ i18n "subscription.uploaded" }}</span><b>{{ .upload }}</b></div>
+                <div class="bar-track"><div class="bar-fill ul" id="bar-ul"></div></div>
+              </div>
             </div>
           </div>
-          <div class="bar-list">
-            <div class="bar-row">
-              <div class="bar-meta"><span>{{ i18n "subscription.downloaded" }}</span><b>{{ .download }}</b></div>
-              <div class="bar-track"><div class="bar-fill dl" id="bar-dl"></div></div>
+
+          <div class="home-side">
+            <div class="facts-grid">
+              <div class="fact">
+                <span class="fact-label">{{ i18n "subscription.homeRemaining" }}</span>
+                <span class="fact-value" id="home-remaining">{{ if .remained }}{{ .remained }}{{ else }}∞{{ end }}</span>
+              </div>
+              <div class="fact">
+                <span class="fact-label">{{ i18n "subscription.homeExpiry" }}</span>
+                <span class="fact-value small" id="home-expiry">{{ i18n "subscription.noExpiry" }}</span>
+                <span class="fact-sub" id="home-days-left"></span>
+              </div>
+              <div class="fact">
+                <span class="fact-label">{{ i18n "subscription.homeConfigs" }}</span>
+                <span class="fact-value" data-links-count>0</span>
+              </div>
+              <div class="fact">
+                <span class="fact-label">{{ i18n "subscription.homeLastOnline" }}</span>
+                <span class="fact-value small" id="home-last-online">-</span>
+              </div>
             </div>
-            <div class="bar-row">
-              <div class="bar-meta"><span>{{ i18n "subscription.uploaded" }}</span><b>{{ .upload }}</b></div>
-              <div class="bar-track"><div class="bar-fill ul" id="bar-ul"></div></div>
+            <div class="quick-links">
+              <button type="button" class="quick-link" data-tab-link="configs">{{ i18n "subscription.homeGoConfigs" }}</button>
+              <button type="button" class="quick-link" data-tab-link="downloads">{{ i18n "subscription.homeGoDownloads" }}</button>
+              <button type="button" class="quick-link" data-tab-link="stats">{{ i18n "subscription.homeGoStats" }}</button>
+              <button type="button" class="quick-link" data-tab-link="apps">{{ i18n "subscription.homeGoApps" }}</button>
             </div>
           </div>
+        </div>
+      </section>
+
+      {{ if .subUrl }}
+      <section class="panel" id="home-link-panel">
+        <div class="panel-head">
+          <h2>{{ i18n "subscription.proxyTitle" }}</h2>
+          <span class="panel-sub">{{ i18n "subscription.proxyHint" }}</span>
+        </div>
+        <div class="sub-link-row">
+          <code class="sub-url" id="sub-url-text">{{ .subUrl }}</code>
+          <div class="sub-link-actions">
+            <button type="button" class="icon-btn" data-copy="{{ .subUrl }}" title="{{ i18n "copy" }}" aria-label="{{ i18n "copy" }}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11.5" height="11.5" rx="2"/><path d="M5.5 15H4.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1H14a1 1 0 0 1 1 1v1"/></svg>
+            </button>
+            <button type="button" class="icon-btn" data-qr-url="{{ .subUrl }}" data-qr-label="{{ i18n "subscription.proxyTitle" }}" title="{{ i18n "qrCode" }}" aria-label="{{ i18n "qrCode" }}">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><path d="M13.5 13.5h3v3h-3zM17.5 17.5h3v3h-3zM20.5 13.5h-1M13.5 20.5h1"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+      {{ end }}
+    </div>
+
+    <!-- ============ Configs ============ -->
+    <div class="tab-panel" id="panel-configs" role="tabpanel" aria-labelledby="tab-configs" data-tab-panel="configs" hidden>
+      <section class="panel" id="individual-links">
+        <div class="panel-head">
+          <h2>{{ i18n "subscription.individualLinks" }}</h2>
+          <div class="panel-head-actions">
+            <span class="panel-sub" id="links-count"></span>
+            <button type="button" class="btn small" data-copy-all>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11.5" height="11.5" rx="2"/><path d="M5.5 15H4.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1H14a1 1 0 0 1 1 1v1"/></svg>
+              <span>{{ i18n "subscription.copyAll" }}</span>
+            </button>
+          </div>
+        </div>
+        <p class="panel-sub" style="margin:-6px 0 12px">{{ i18n "subscription.configsHint" }}</p>
+        {{ if .result }}
+        <div class="links-list">
+          {{ range .result }}
+          <article class="link-card">
+            <div class="link-top">
+              <div class="link-heading">
+                <span class="link-name" data-link-name></span>
+                <span class="link-kind" data-link-kind></span>
+              </div>
+              <span class="link-badges">
+                <span class="link-proto" data-link-proto></span>
+                <button type="button" class="icon-btn" data-copy-from=".link-url" title="{{ i18n "copy" }}" aria-label="{{ i18n "copy" }}">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11.5" height="11.5" rx="2"/><path d="M5.5 15H4.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1H14a1 1 0 0 1 1 1v1"/></svg>
+                </button>
+                <button type="button" class="icon-btn" data-qr-from=".link-url" title="{{ i18n "qrCode" }}" aria-label="{{ i18n "qrCode" }}">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><path d="M13.5 13.5h3v3h-3zM17.5 17.5h3v3h-3zM20.5 13.5h-1M13.5 20.5h1"/></svg>
+                </button>
+              </span>
+            </div>
+            <code class="link-url">{{ . }}</code>
+          </article>
+          {{ end }}
+        </div>
+        {{ else }}
+        <div class="empty-note">{{ i18n "subscription.configsEmpty" }}</div>
+        {{ end }}
+      </section>
+    </div>
+
+    <!-- ============ Downloads: config files + QR codes ============ -->
+    <div class="tab-panel" id="panel-downloads" role="tabpanel" aria-labelledby="tab-downloads" data-tab-panel="downloads" hidden>
+      {{ if or .configs .subUrl }}
+      <section class="panel" id="quick-downloads">
+        <div class="panel-head">
+          <h2>{{ i18n "subscription.configFiles" }}</h2>
+          <span class="panel-sub">{{ i18n "subscription.downloadsHint" }}</span>
+        </div>
+        <div class="download-grid">
+          {{ range .configs }}
+          <a class="dl-card" href="{{ .Url }}" download="{{ .Filename }}" title="{{ .Filename }}">
+            <span class="dl-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 15v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/><polyline points="7.5 10 12 14.5 16.5 10"/><line x1="12" y1="3" x2="12" y2="14.5"/></svg>
+            </span>
+            <span class="dl-body">
+              {{ if eq .Protocol "openvpn" }}<span class="badge badge-ovpn">🔐 OpenVPN</span>
+              {{ else if eq .Protocol "wg-c" }}<span class="badge badge-wg">🐉 WireGuard</span>
+              {{ else if eq .Protocol "awg" }}<span class="badge badge-awg">🛠️ AmneziaWG</span>
+              {{ else if eq .Protocol "gre" }}<span class="badge badge-other">📦 GRE</span>
+              {{ else }}<span class="badge badge-other">⚙️ Config</span>{{ end }}
+              <span class="dl-title">{{ .Label }}</span>
+              <span class="dl-kind">{{ if eq .Protocol "openvpn" }}{{ i18n "subscription.kindOpenvpn" }}{{ else if eq .Protocol "wg-c" }}{{ i18n "subscription.kindWireguard" }}{{ else if eq .Protocol "awg" }}{{ i18n "subscription.kindAmnezia" }}{{ else if eq .Protocol "gre" }}{{ i18n "subscription.kindGre" }}{{ else }}{{ i18n "subscription.kindConfigFile" }}{{ end }}</span>
+              <span class="dl-file">{{ .Filename }}</span>
+            </span>
+            <span class="dl-arrow" aria-hidden="true">↓</span>
+          </a>
+          {{ end }}
+          {{ if .subUrl }}
+          <button type="button" class="dl-card proto-proxy" data-copy="{{ .subUrl }}" title="{{ i18n "copy" }}">
+            <span class="dl-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4.5 4.5 0 0 0 6.4 6.4l2.5-2.5a4.5 4.5 0 0 0-6.36-6.37"/><path d="M14 10a4.5 4.5 0 0 0-6.4-6.4L5.1 6.1A4.5 4.5 0 0 0 11.46 12.5"/></svg>
+            </span>
+            <span class="dl-body">
+              <span class="badge">🌐 Proxy</span>
+              <span class="dl-title">{{ i18n "subscription.proxyTitle" }}</span>
+              <span class="dl-kind">{{ i18n "subscription.proxyHint" }}</span>
+              <span class="dl-file">{{ .subUrl }}</span>
+            </span>
+            <span class="dl-arrow" aria-hidden="true">⧉</span>
+          </button>
+          {{ end }}
+        </div>
+      </section>
+      {{ end }}
+
+      <section class="panel" id="qr-panel">
+        <div class="panel-head">
+          <h2>{{ i18n "qrCode" }}</h2>
+          <span class="panel-sub">{{ i18n "subscription.qrHint" }}</span>
+        </div>
+        <div class="qr-grid">
+          <div class="qr-card">
+            <div class="qr-card-title">{{ i18n "subscription.qrMainTitle" }}</div>
+            <div class="qr-kind">{{ i18n "subscription.kindProxy" }}</div>
+            <div class="qr-frame"><canvas id="qr-main" width="176" height="176"></canvas></div>
+            <div class="qr-url" title="{{ .subUrl }}">{{ .subUrl }}</div>
+            <div class="qr-actions">
+              <button type="button" class="btn" data-copy="{{ .subUrl }}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11.5" height="11.5" rx="2"/><path d="M5.5 15H4.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1H14a1 1 0 0 1 1 1v1"/></svg>
+                <span>{{ i18n "copy" }}</span>
+              </button>
+            </div>
+          </div>
+          {{ if .subJsonUrl }}
+          <div class="qr-card">
+            <div class="qr-card-title">{{ i18n "subscription.qrJsonTitle" }}</div>
+            <div class="qr-kind">{{ i18n "subscription.kindConfig" }}</div>
+            <div class="qr-frame"><canvas id="qr-json" width="176" height="176"></canvas></div>
+            <div class="qr-url" title="{{ .subJsonUrl }}">{{ .subJsonUrl }}</div>
+            <div class="qr-actions">
+              <button type="button" class="btn" data-copy="{{ .subJsonUrl }}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11.5" height="11.5" rx="2"/><path d="M5.5 15H4.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1H14a1 1 0 0 1 1 1v1"/></svg>
+                <span>{{ i18n "copy" }}</span>
+              </button>
+            </div>
+          </div>
+          {{ end }}
+          {{ if .subClashUrl }}
+          <div class="qr-card">
+            <div class="qr-card-title">{{ i18n "subscription.qrClashTitle" }}</div>
+            <div class="qr-kind">{{ i18n "subscription.kindConfig" }}</div>
+            <div class="qr-frame"><canvas id="qr-clash" width="176" height="176"></canvas></div>
+            <div class="qr-url" title="{{ .subClashUrl }}">{{ .subClashUrl }}</div>
+            <div class="qr-actions">
+              <button type="button" class="btn" data-copy="{{ .subClashUrl }}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11.5" height="11.5" rx="2"/><path d="M5.5 15H4.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1H14a1 1 0 0 1 1 1v1"/></svg>
+                <span>{{ i18n "copy" }}</span>
+              </button>
+            </div>
+          </div>
+          {{ end }}
+        </div>
+      </section>
+    </div>
+
+    <!-- ============ Stats ============ -->
+    <div class="tab-panel" id="panel-stats" role="tabpanel" aria-labelledby="tab-stats" data-tab-panel="stats" hidden>
+      <section class="panel" id="stats-panel">
+        <div class="panel-head">
+          <h2>{{ i18n "subscription.statsTitle" }}</h2>
+          <span class="panel-sub">{{ i18n "subscription.statsHint" }}</span>
         </div>
         <div class="stat-tiles">
           <div class="stat">
@@ -835,121 +1208,110 @@
             <div class="stat-value small" id="last-online">-</div>
           </div>
         </div>
-      </div>
-    </section>
 
-    <section class="panel" id="qr-panel">
-      <div class="panel-head">
-        <h2>{{ i18n "pages.settings.subSettings" }}</h2>
-        <span class="panel-sub">{{ i18n "qrCode" }}</span>
-      </div>
-      <div class="qr-grid">
-        <div class="qr-card">
-          <div class="qr-card-title">{{ i18n "pages.settings.subSettings" }}</div>
-          <div class="qr-frame"><canvas id="qr-main" width="176" height="176"></canvas></div>
-          <div class="qr-url" title="{{ .subUrl }}">{{ .subUrl }}</div>
-          <div class="qr-actions">
-            <button type="button" class="btn" data-copy="{{ .subUrl }}">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11.5" height="11.5" rx="2"/><path d="M5.5 15H4.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1H14a1 1 0 0 1 1 1v1"/></svg>
-              <span>{{ i18n "copy" }}</span>
-            </button>
+        <div class="share-block">
+          <div class="share-title">{{ i18n "subscription.shareTitle" }}</div>
+          <div class="share-list">
+            <div class="share-row">
+              <div class="share-meta"><span>{{ i18n "subscription.shareDownload" }}</span><b id="stats-dl-val">0%</b></div>
+              <div class="share-track"><div class="share-fill dl" id="stats-dl-bar"></div></div>
+            </div>
+            <div class="share-row">
+              <div class="share-meta"><span>{{ i18n "subscription.shareUpload" }}</span><b id="stats-ul-val">0%</b></div>
+              <div class="share-track"><div class="share-fill ul" id="stats-ul-bar"></div></div>
+            </div>
+            <div class="share-row">
+              <div class="share-meta"><span>{{ i18n "subscription.shareRemaining" }}</span><b id="stats-rem-val">0%</b></div>
+              <div class="share-track"><div class="share-fill rem" id="stats-rem-bar"></div></div>
+            </div>
           </div>
         </div>
-        {{ if .subJsonUrl }}
-        <div class="qr-card">
-          <div class="qr-card-title">{{ i18n "pages.settings.subSettings" }} · JSON</div>
-          <div class="qr-frame"><canvas id="qr-json" width="176" height="176"></canvas></div>
-          <div class="qr-url" title="{{ .subJsonUrl }}">{{ .subJsonUrl }}</div>
-          <div class="qr-actions">
-            <button type="button" class="btn" data-copy="{{ .subJsonUrl }}">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11.5" height="11.5" rx="2"/><path d="M5.5 15H4.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1H14a1 1 0 0 1 1 1v1"/></svg>
-              <span>{{ i18n "copy" }}</span>
-            </button>
-          </div>
-        </div>
-        {{ end }}
-        {{ if .subClashUrl }}
-        <div class="qr-card">
-          <div class="qr-card-title">Clash / Mihomo</div>
-          <div class="qr-frame"><canvas id="qr-clash" width="176" height="176"></canvas></div>
-          <div class="qr-url" title="{{ .subClashUrl }}">{{ .subClashUrl }}</div>
-          <div class="qr-actions">
-            <button type="button" class="btn" data-copy="{{ .subClashUrl }}">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11.5" height="11.5" rx="2"/><path d="M5.5 15H4.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1H14a1 1 0 0 1 1 1v1"/></svg>
-              <span>{{ i18n "copy" }}</span>
-            </button>
-          </div>
-        </div>
-        {{ end }}
-      </div>
-    </section>
+      </section>
+    </div>
 
-    <section class="panel" id="individual-links">
-      <div class="panel-head">
-        <h2>{{ i18n "subscription.individualLinks" }}</h2>
-        <span class="panel-sub" id="links-count"></span>
-      </div>
-      {{ if .result }}
-      <div class="links-list">
-        {{ range .result }}
-        <article class="link-card">
-          <div class="link-top">
-            <span class="link-name" data-link-name></span>
-            <span class="link-badges">
-              <span class="link-proto" data-link-proto></span>
-              <button type="button" class="icon-btn" data-copy-from=".link-url" title="{{ i18n "copy" }}" aria-label="{{ i18n "copy" }}">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11.5" height="11.5" rx="2"/><path d="M5.5 15H4.5a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1H14a1 1 0 0 1 1 1v1"/></svg>
-              </button>
-              <button type="button" class="icon-btn" data-qr-from=".link-url" title="{{ i18n "qrCode" }}" aria-label="{{ i18n "qrCode" }}">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1"/><path d="M13.5 13.5h3v3h-3zM17.5 17.5h3v3h-3zM20.5 13.5h-1M13.5 20.5h1"/></svg>
-              </button>
-            </span>
+    <!-- ============ Apps ============ -->
+    <div class="tab-panel" id="panel-apps" role="tabpanel" aria-labelledby="tab-apps" data-tab-panel="apps" hidden>
+      <section class="panel" id="apps-panel">
+        <div class="panel-head">
+          <h2>{{ i18n "subscription.appsTitle" }}</h2>
+          <span class="panel-sub">{{ i18n "subscription.appsHint" }}</span>
+        </div>
+        <div class="apps-grid">
+          <div class="app-group">
+            <div class="app-group-head">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9h10a1 1 0 0 1 1 1v7a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-7a1 1 0 0 1 1-1z"/><line x1="9" y1="9" x2="7.5" y2="5"/><line x1="15" y1="9" x2="16.5" y2="5"/><line x1="4" y1="13" x2="4" y2="17"/><line x1="20" y1="13" x2="20" y2="17"/></svg>
+              <span>🤖 {{ i18n "subscription.appAndroid" }}</span>
+            </div>
+            <div class="app-group-hint">{{ i18n "subscription.appsAndroidHint" }}</div>
+            <div class="app-btns">
+              <button type="button" class="app-btn" data-app="android-v2box">V2Box</button>
+              <button type="button" class="app-btn" data-app="android-v2rayng">V2RayNG</button>
+              <button type="button" class="app-btn" data-app="copy">Sing-box</button>
+              <button type="button" class="app-btn" data-app="copy">V2RayTun</button>
+              <button type="button" class="app-btn" data-app="copy">NPV Tunnel</button>
+              <button type="button" class="app-btn" data-app="android-happ">Happ</button>
+            </div>
           </div>
-          <code class="link-url">{{ . }}</code>
-        </article>
-        {{ end }}
-      </div>
-      {{ else }}
-      <div class="empty-note">{{ i18n "subscription.configFiles" }}</div>
-      {{ end }}
-    </section>
+          <div class="app-group">
+            <div class="app-group-head">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 3.5c.3 1.6-.4 3.1-1.4 4.1-1 1-2.3 1.4-3.5 1.3-.2-1.4.5-2.9 1.4-3.8 1-1 2.4-1.5 3.5-1.6z"/><path d="M16.2 9.2c1.7.1 3.1 1 3.8 2.3-1.2.8-1.9 2-1.8 3.5.1 1.6 1.1 2.7 2.3 3.2-.6 1.6-1.7 3.3-3.2 4.3-.9.6-1.9.5-2.8.1-.8-.4-1.6-.4-2.4 0-.9.4-1.9.5-2.8-.1-2.2-1.4-3.9-4-3.9-7 0-2.9 2.1-4.9 4.3-4.9 1 0 1.8.5 2.4.5.6 0 1.5-.6 2.7-.6.6 0 1.4.1 2.4 1.4z"/></svg>
+              <span>🍎 {{ i18n "subscription.appIos" }}</span>
+            </div>
+            <div class="app-group-hint">{{ i18n "subscription.appsIosHint" }}</div>
+            <div class="app-btns">
+              <button type="button" class="app-btn" data-app="ios-shadowrocket">Shadowrocket</button>
+              <button type="button" class="app-btn" data-app="ios-v2box">V2Box</button>
+              <button type="button" class="app-btn" data-app="ios-streisand">Streisand</button>
+              <button type="button" class="app-btn" data-app="copy">V2RayTun</button>
+              <button type="button" class="app-btn" data-app="copy">NPV Tunnel</button>
+              <button type="button" class="app-btn" data-app="ios-happ">Happ</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
 
-    <section class="panel" id="apps-panel">
-      <div class="panel-head">
-        <h2>{{ i18n "subscription.title" }}</h2>
-        <span class="panel-sub">Android / iOS</span>
-      </div>
-      <div class="apps-grid">
-        <div class="app-group">
-          <div class="app-group-head">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9h10a1 1 0 0 1 1 1v7a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-7a1 1 0 0 1 1-1z"/><line x1="9" y1="9" x2="7.5" y2="5"/><line x1="15" y1="9" x2="16.5" y2="5"/><line x1="4" y1="13" x2="4" y2="17"/><line x1="20" y1="13" x2="20" y2="17"/></svg>
-            <span>Android</span>
+    <!-- ============ Guide ============ -->
+    <div class="tab-panel" id="panel-guide" role="tabpanel" aria-labelledby="tab-guide" data-tab-panel="guide" hidden>
+      <section class="panel" id="guide-panel">
+        <div class="panel-head">
+          <h2>{{ i18n "subscription.guideTitle" }}</h2>
+          <span class="panel-sub">{{ i18n "subscription.guideHint" }}</span>
+        </div>
+        <div class="guide-steps">
+          <div class="guide-card">
+            <span class="guide-num">1</span>
+            <div class="guide-title">{{ i18n "subscription.guideStep1Title" }}</div>
+            <div class="guide-body">{{ i18n "subscription.guideStep1Body" }}</div>
           </div>
-          <div class="app-btns">
-            <button type="button" class="app-btn" data-app="android-v2box">V2Box</button>
-            <button type="button" class="app-btn" data-app="android-v2rayng">V2RayNG</button>
-            <button type="button" class="app-btn" data-app="copy">Sing-box</button>
-            <button type="button" class="app-btn" data-app="copy">V2RayTun</button>
-            <button type="button" class="app-btn" data-app="copy">NPV Tunnel</button>
-            <button type="button" class="app-btn" data-app="android-happ">Happ</button>
+          <div class="guide-card">
+            <span class="guide-num">2</span>
+            <div class="guide-title">{{ i18n "subscription.guideStep2Title" }}</div>
+            <div class="guide-body">{{ i18n "subscription.guideStep2Body" }}</div>
+          </div>
+          <div class="guide-card">
+            <span class="guide-num">3</span>
+            <div class="guide-title">{{ i18n "subscription.guideStep3Title" }}</div>
+            <div class="guide-body">{{ i18n "subscription.guideStep3Body" }}</div>
           </div>
         </div>
-        <div class="app-group">
-          <div class="app-group-head">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 3.5c.3 1.6-.4 3.1-1.4 4.1-1 1-2.3 1.4-3.5 1.3-.2-1.4.5-2.9 1.4-3.8 1-1 2.4-1.5 3.5-1.6z"/><path d="M16.2 9.2c1.7.1 3.1 1 3.8 2.3-1.2.8-1.9 2-1.8 3.5.1 1.6 1.1 2.7 2.3 3.2-.6 1.6-1.7 3.3-3.2 4.3-.9.6-1.9.5-2.8.1-.8-.4-1.6-.4-2.4 0-.9.4-1.9.5-2.8-.1-2.2-1.4-3.9-4-3.9-7 0-2.9 2.1-4.9 4.3-4.9 1 0 1.8.5 2.4.5.6 0 1.5-.6 2.7-.6.6 0 1.4.1 2.4 1.4z"/></svg>
-            <span>iOS</span>
-          </div>
-          <div class="app-btns">
-            <button type="button" class="app-btn" data-app="ios-shadowrocket">Shadowrocket</button>
-            <button type="button" class="app-btn" data-app="ios-v2box">V2Box</button>
-            <button type="button" class="app-btn" data-app="ios-streisand">Streisand</button>
-            <button type="button" class="app-btn" data-app="copy">V2RayTun</button>
-            <button type="button" class="app-btn" data-app="copy">NPV Tunnel</button>
-            <button type="button" class="app-btn" data-app="ios-happ">Happ</button>
-          </div>
-        </div>
-      </div>
-    </section>
+
+        <div class="guide-section-title">🏷️ {{ i18n "subscription.guideLegendTitle" }}</div>
+        <ul class="guide-list">
+          <li>{{ i18n "subscription.guideLegendProxy" }}</li>
+          <li>{{ i18n "subscription.guideLegendConfig" }}</li>
+          <li>{{ i18n "subscription.guideLegendWireguard" }}</li>
+          <li>{{ i18n "subscription.guideLegendOpenvpn" }}</li>
+        </ul>
+
+        <div class="guide-section-title">💡 {{ i18n "subscription.guideTipsTitle" }}</div>
+        <ul class="guide-list">
+          <li>{{ i18n "subscription.guideTip1" }}</li>
+          <li>{{ i18n "subscription.guideTip2" }}</li>
+          <li>{{ i18n "subscription.guideTip3" }}</li>
+        </ul>
+      </section>
+    </div>
 
     <footer class="footer">
       <div>VPN UI · {{ .cur_ver }} · {{ .host }}</div>

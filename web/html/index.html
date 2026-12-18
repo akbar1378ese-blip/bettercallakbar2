@@ -530,6 +530,124 @@
     </article>
 
 
+    {{ if .perms.superAdmin }}
+    <!-- ===== ddos guard ===== -->
+    <!-- superAdmin only: this tile starts/stops the host connection-flood
+         monitor and writes nftables drop rules as root. The server gates every
+         route the same way (requireSuperAdmin), so this only hides what the
+         caller cannot use. When the guard is off the page does not poll and the
+         server runs no monitor and installs no firewall table. -->
+    <article class="bo-tile bo-t-ddos" aria-label='{{ i18n "pages.index.ddos.title" }}'>
+      <div class="bo-tile-head">
+        <h3 class="bo-tile-title">
+          <svg class="bo-icon bo-icon-14" aria-hidden="true"><use href="#bo-i-shield"></use></svg>
+          {{ i18n "pages.index.ddos.title" }}
+        </h3>
+        <span class="bo-status-pill" :class="ddosPillClass" aria-live="polite">
+          <span class="bo-dot" :class="ddosDotClass"></span>[[ ddosPillText ]]
+        </span>
+      </div>
+      <p class="bo-tile-caption bo-ddos-desc">{{ i18n "pages.index.ddos.desc" }}</p>
+
+      <div class="bo-ddos-body">
+        <div class="bo-ddos-col">
+          <div class="bo-kv-row bo-ddos-row">
+            <span class="bo-kv-label">{{ i18n "pages.index.ddos.enable" }}</span>
+            <a-switch size="small" :checked="ddos.status.enable"
+              :loading="ddos.saving" :disabled="ddos.saving || ddos.acting"
+              @change="setDdosEnable"></a-switch>
+          </div>
+          <div class="bo-kv-row bo-ddos-row">
+            <span class="bo-kv-label">{{ i18n "pages.index.ddos.autoBlock" }}</span>
+            <a-switch size="small" :checked="ddos.form.autoBlock"
+              :loading="ddos.saving" :disabled="ddos.saving || ddos.acting"
+              @change="setDdosAutoBlock"></a-switch>
+          </div>
+          <div class="bo-ddos-fields">
+            <label class="bo-ddos-field">
+              <span class="bo-ddos-field-label">{{ i18n "pages.index.ddos.threshold" }}</span>
+              <input type="number" class="bo-ddos-input num" v-model.number="ddos.form.threshold"
+                min="3" max="10000" :disabled="ddos.saving">
+            </label>
+            <label class="bo-ddos-field">
+              <span class="bo-ddos-field-label">{{ i18n "pages.index.ddos.blockMinutes" }}</span>
+              <input type="number" class="bo-ddos-input num" v-model.number="ddos.form.blockMinutes"
+                min="1" max="43200" :disabled="ddos.saving">
+            </label>
+            <button type="button" class="bo-icon-btn bo-ddos-save"
+              :disabled="ddos.saving || ddos.acting || !ddos.formDirty"
+              @click="saveDdosLimits">
+              <svg class="bo-icon bo-icon-14" aria-hidden="true"><use href="#bo-i-check-circle"></use></svg>
+              [[ ddos.saving ? ddosText.saving : ddosText.save ]]
+            </button>
+          </div>
+
+          <p class="bo-ddos-note bo-ddos-note--warn" v-if="ddos.status.enable && !ddos.status.nftAvailable">
+            [[ ddosText.nftMissing ]]
+          </p>
+          <p class="bo-ddos-note bo-ddos-note--warn" v-else-if="ddos.status.enable && ddos.status.error">
+            [[ ddos.status.error ]]
+          </p>
+          <p class="bo-ddos-note" v-if="ddos.status.enable">
+            [[ ddosText.total ]] <span class="num">[[ ddos.status.totalConnections ]]</span>
+            &middot; [[ ddosText.unique ]] <span class="num">[[ ddos.status.uniqueIPs ]]</span>
+            &middot; [[ ddosText.lastScan ]] <span class="num">[[ ddosLastScanText ]]</span>
+          </p>
+          <p class="bo-ddos-note" v-else>[[ ddosText.offHint ]]</p>
+
+          <div class="bo-ddos-manual">
+            <input type="text" class="bo-ddos-input bo-ddos-input--ip num" v-model.trim="ddos.manualIP"
+              :placeholder="ddosText.ipPlaceholder" autocomplete="off" spellcheck="false"
+              :disabled="!ddos.status.running || ddos.acting" @keyup.enter="blockManualIP">
+            <input type="number" class="bo-ddos-input bo-ddos-input--num num" v-model.number="ddos.manualMinutes"
+              min="1" max="43200" :placeholder="ddosText.minutesPlaceholder"
+              :disabled="!ddos.status.running || ddos.acting" @keyup.enter="blockManualIP">
+            <button type="button" class="bo-icon-btn"
+              :disabled="!ddos.status.running || ddos.acting || !ddos.manualIP" @click="blockManualIP">
+              <svg class="bo-icon bo-icon-14" aria-hidden="true"><use href="#bo-i-stop"></use></svg>
+              [[ ddosText.block ]]
+            </button>
+          </div>
+        </div>
+
+        <div class="bo-ddos-col">
+          <div class="bo-ddos-list-head">
+            <span>[[ ddosText.blockedTitle ]]</span>
+            <span class="bo-tile-meta num">[[ ddos.status.blocks.length ]]</span>
+          </div>
+          <ul class="bo-ddos-list" v-if="ddos.status.blocks.length">
+            <li class="bo-ddos-item" v-for="b in ddos.status.blocks.slice(0, 5)" :key="b.ip">
+              <span class="bo-ddos-ip num">[[ b.ip ]]</span>
+              <span class="bo-ddos-tag" :class="{ 'bo-ddos-tag--auto': b.reason === 'auto' }">
+                [[ b.reason === 'auto' ? ddosText.auto : ddosText.manual ]]
+              </span>
+              <span class="bo-ddos-until num">[[ formatDdosUntil(b.expiresAt) ]]</span>
+              <button type="button" class="bo-ddos-link-btn" :disabled="ddos.acting || !ddos.status.enable"
+                @click="unblockIP(b.ip)">[[ ddosText.unblock ]]</button>
+            </li>
+          </ul>
+          <p class="bo-ddos-empty" v-else>[[ ddosText.noBlocked ]]</p>
+
+          <div class="bo-ddos-list-head bo-ddos-list-head--sub">
+            <span>[[ ddosText.attackersTitle ]]</span>
+          </div>
+          <ul class="bo-ddos-list" v-if="ddos.status.top.length">
+            <li class="bo-ddos-item" v-for="t in ddos.status.top.slice(0, 5)" :key="t.ip">
+              <span class="bo-ddos-ip num">[[ t.ip ]]</span>
+              <span class="bo-ddos-count num">[[ t.count ]]</span>
+              <span class="bo-ddos-tag bo-ddos-tag--blocked" v-if="t.blocked">[[ ddosText.blocked ]]</span>
+              <button type="button" class="bo-ddos-link-btn bo-ddos-link-btn--danger"
+                v-else :disabled="ddos.acting || !ddos.status.running"
+                @click="blockIP(t.ip, 0)">[[ ddosText.block ]]</button>
+            </li>
+          </ul>
+          <p class="bo-ddos-empty" v-else>[[ ddosText.noAttackers ]]</p>
+        </div>
+      </div>
+    </article>
+    {{ end }}
+
+
     <!-- ===== connections ===== -->
 
   </div>
@@ -1899,6 +2017,52 @@
       // '' means every interface, which is what the aggregate netIO already is.
       ifaceFilter: '',
       userStats: { total: 0, online: 0, depleted: 0, expiring: 0 },
+
+      // --- DDoS guard tile (super admin only) ---------------------------
+      // TEXT mirrors the markup translations so computed properties can return
+      // localised labels without calling the template helper from JS.
+      ddosText: {
+        on: '{{ i18n "pages.index.ddos.on" }}',
+        off: '{{ i18n "pages.index.ddos.off" }}',
+        errorState: '{{ i18n "pages.index.ddos.errorState" }}',
+        offHint: '{{ i18n "pages.index.ddos.offHint" }}',
+        nftMissing: '{{ i18n "pages.index.ddos.nftMissing" }}',
+        total: '{{ i18n "pages.index.ddos.total" }}',
+        unique: '{{ i18n "pages.index.ddos.unique" }}',
+        lastScan: '{{ i18n "pages.index.ddos.lastScan" }}',
+        never: '{{ i18n "pages.index.ddos.never" }}',
+        save: '{{ i18n "pages.index.ddos.save" }}',
+        saving: '{{ i18n "pages.index.ddos.saving" }}',
+        blockedTitle: '{{ i18n "pages.index.ddos.blockedTitle" }}',
+        noBlocked: '{{ i18n "pages.index.ddos.noBlocked" }}',
+        attackersTitle: '{{ i18n "pages.index.ddos.attackersTitle" }}',
+        noAttackers: '{{ i18n "pages.index.ddos.noAttackers" }}',
+        block: '{{ i18n "pages.index.ddos.block" }}',
+        unblock: '{{ i18n "pages.index.ddos.unblock" }}',
+        auto: '{{ i18n "pages.index.ddos.auto" }}',
+        manual: '{{ i18n "pages.index.ddos.manual" }}',
+        blocked: '{{ i18n "pages.index.ddos.blocked" }}',
+        ipPlaceholder: '{{ i18n "pages.index.ddos.ipPlaceholder" }}',
+        minutesPlaceholder: '{{ i18n "pages.index.ddos.minutesPlaceholder" }}',
+        badThreshold: '{{ i18n "pages.index.ddos.badThreshold" }}',
+        badBlockMinutes: '{{ i18n "pages.index.ddos.badBlockMinutes" }}',
+      },
+      ddos: {
+        loaded: false,
+        loading: false,
+        polling: false,
+        saving: false,
+        acting: false,
+        manualIP: '',
+        manualMinutes: null,
+        form: { autoBlock: true, threshold: 50, blockMinutes: 60 },
+        status: {
+          enable: false, autoBlock: true, threshold: 50, blockMinutes: 60,
+          running: false, nftAvailable: true, blocks: [], top: [],
+          totalConnections: 0, uniqueIPs: 0, lastScan: '', error: '',
+        },
+      },
+      ddosTimer: null,
     },
     computed: {
       // geofileStatus keyed by file name, for the Geofiles list. Empty until the
@@ -2183,6 +2347,33 @@
         const total = t + u;
         if (!total) return { tcp: '50%', udp: '50%' };
         return { tcp: (t / total * 100) + '%', udp: (u / total * 100) + '%' };
+      },
+      // --- ddos tile ----------------------------------------------------
+      ddosPillClass() {
+        if (!this.ddos.status.enable) return '';
+        return this.ddos.status.running ? 'bo-status-pill--ok' : 'bo-status-pill--error';
+      },
+      ddosDotClass() {
+        if (!this.ddos.status.enable) return '';
+        return this.ddos.status.running ? 'bo-dot--ok' : 'bo-dot--error';
+      },
+      ddosPillText() {
+        if (!this.ddos.status.enable) return this.ddosText.off;
+        return this.ddos.status.running ? this.ddosText.on : this.ddosText.errorState;
+      },
+      ddosLastScanText() {
+        const raw = this.ddos.status.lastScan;
+        if (!raw) return this.ddosText.never;
+        const d = new Date(raw);
+        if (isNaN(d.getTime())) return this.ddosText.never;
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      },
+      ddosFormDirty() {
+        const st = this.ddos.status;
+        const f = this.ddos.form;
+        return !!f.autoBlock !== !!st.autoBlock ||
+          Number(f.threshold) !== Number(st.threshold) ||
+          Number(f.blockMinutes) !== Number(st.blockMinutes);
       },
     },
     methods: {
@@ -3471,6 +3662,148 @@
           },
         });
       },
+      // --- ddos guard (super admin only) --------------------------------
+      applyDdosStatus(obj, forceForm) {
+        if (!obj) return;
+        this.ddos.status = Object.assign({
+          enable: false, autoBlock: true, threshold: 50, blockMinutes: 60,
+          running: false, nftAvailable: true, blocks: [], top: [],
+          totalConnections: 0, uniqueIPs: 0, lastScan: '', error: '',
+        }, obj, {
+          blocks: Array.isArray(obj.blocks) ? obj.blocks : [],
+          top: Array.isArray(obj.top) ? obj.top : [],
+        });
+        if (forceForm || !this.ddos.formDirty) {
+          this.ddos.form.autoBlock = !!this.ddos.status.autoBlock;
+          this.ddos.form.threshold = this.ddos.status.threshold;
+          this.ddos.form.blockMinutes = this.ddos.status.blockMinutes;
+        }
+        this.ddos.loaded = true;
+        this.syncDdosPolling();
+      },
+      async loadDdosStatus(silent, forceForm) {
+        if (!PERMS.superAdmin) return;
+        if (silent) {
+          if (this.ddos.polling) return;
+          this.ddos.polling = true;
+        } else {
+          if (this.ddos.loading) return;
+          this.ddos.loading = true;
+        }
+        try {
+          const msg = await HttpUtil.get('/panel/api/server/ddos');
+          if (msg && msg.success && msg.obj) {
+            this.applyDdosStatus(msg.obj, !!forceForm);
+          }
+        } finally {
+          if (silent) this.ddos.polling = false;
+          else this.ddos.loading = false;
+        }
+      },
+      syncDdosPolling() {
+        const should = PERMS.superAdmin && this.ddos.status.enable;
+        if (should && !this.ddosTimer) {
+          this.ddosTimer = setInterval(() => {
+            if (this.ddos.status.enable && !this.ddos.saving && !this.ddos.acting) {
+              this.loadDdosStatus(true, false);
+            } else if (!this.ddos.status.enable) {
+              this.syncDdosPolling();
+            }
+          }, 5000);
+        } else if (!should && this.ddosTimer) {
+          clearInterval(this.ddosTimer);
+          this.ddosTimer = null;
+        }
+      },
+      async patchDdosConfig(payload, forceForm) {
+        if (this.ddos.saving) return false;
+        this.ddos.saving = true;
+        try {
+          const msg = await HttpUtil.post('/panel/api/server/ddos/config', payload);
+          if (msg && msg.success) {
+            this.applyDdosStatus(msg.obj, forceForm !== false);
+            return true;
+          }
+          await this.loadDdosStatus(true, false);
+          return false;
+        } finally {
+          this.ddos.saving = false;
+        }
+      },
+      setDdosEnable(checked) {
+        this.patchDdosConfig({ enable: !!checked });
+      },
+      setDdosAutoBlock(checked) {
+        this.patchDdosConfig({ autoBlock: !!checked });
+      },
+      saveDdosLimits() {
+        const threshold = Number(this.ddos.form.threshold);
+        const minutes = Number(this.ddos.form.blockMinutes);
+        if (!Number.isInteger(threshold) || threshold < 3 || threshold > 10000) {
+          this.$message.error(this.ddosText.badThreshold);
+          return;
+        }
+        if (!Number.isInteger(minutes) || minutes < 1 || minutes > 43200) {
+          this.$message.error(this.ddosText.badBlockMinutes);
+          return;
+        }
+        this.patchDdosConfig({
+          autoBlock: !!this.ddos.form.autoBlock,
+          threshold: threshold,
+          blockMinutes: minutes,
+        });
+      },
+      async blockIP(ip, minutes) {
+        const addr = String(ip || '').trim();
+        if (!addr || this.ddos.acting || !this.ddos.status.enable || !this.ddos.status.running) return false;
+        let mins = 0;
+        if (minutes === undefined) {
+          const rawMinutes = Number(this.ddos.manualMinutes);
+          mins = Number.isInteger(rawMinutes) && rawMinutes > 0 ? rawMinutes : 0;
+        } else {
+          mins = Number(minutes) || 0;
+        }
+        this.ddos.acting = true;
+        let ok = false;
+        try {
+          const msg = await HttpUtil.post('/panel/api/server/ddos/block', { ip: addr, minutes: mins });
+          if (msg && msg.success) {
+            this.applyDdosStatus(msg.obj, false);
+            ok = true;
+          }
+        } finally {
+          this.ddos.acting = false;
+        }
+        return ok;
+      },
+      async blockManualIP() {
+        const addr = String(this.ddos.manualIP || '').trim();
+        if (!addr) return;
+        const ok = await this.blockIP(addr);
+        if (ok) {
+          this.ddos.manualIP = '';
+          this.ddos.manualMinutes = null;
+        }
+      },
+      async unblockIP(ip) {
+        const addr = String(ip || '').trim();
+        if (!addr || this.ddos.acting) return;
+        this.ddos.acting = true;
+        try {
+          const msg = await HttpUtil.post('/panel/api/server/ddos/unblock', { ip: addr });
+          if (msg && msg.success) {
+            this.applyDdosStatus(msg.obj, false);
+          }
+        } finally {
+          this.ddos.acting = false;
+        }
+      },
+      formatDdosUntil(raw) {
+        if (!raw) return '-';
+        const d = new Date(raw);
+        if (isNaN(d.getTime())) return '-';
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      },
       startPolling() {
         // Fallback polling mechanism
         const pollInterval = setInterval(async () => {
@@ -3486,6 +3819,12 @@
           }
         }, 2000);
       },
+    },
+    beforeDestroy() {
+      if (this.ddosTimer) {
+        clearInterval(this.ddosTimer);
+        this.ddosTimer = null;
+      }
     },
     async mounted() {
       if (window.location.protocol !== "https:" && !SecAlertDismissal.isDismissed()) {
@@ -3523,6 +3862,9 @@
       this.geofileRunPoll();
       this.checkForUpdate(false); // best-effort update check on every overview load
       this.announceUpdateResult(); // "Updated to vX" if this load follows a self-update
+      // DDoS guard: only super admins have the tile, and polling continues only
+      // while the guard is enabled (see syncDdosPolling).
+      if (PERMS.superAdmin) this.loadDdosStatus(false, true);
 
       // Setup WebSocket for real-time updates
       if (window.wsClient) {

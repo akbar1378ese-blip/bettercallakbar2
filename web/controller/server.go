@@ -29,6 +29,7 @@ type ServerController struct {
 	serverService  service.ServerService
 	settingService service.SettingService
 	inboundService service.InboundService
+	ddosService    service.DDoSGuardService
 
 	lastStatus *service.Status
 
@@ -49,6 +50,9 @@ func NewServerController(g *gin.RouterGroup) *ServerController {
 	a := &ServerController{}
 	a.initRouter(g)
 	a.startTask()
+	// Start the DDoS guard only when it is enabled in settings; when disabled this
+	// does not launch a monitor or install firewall rules.
+	service.InitDDoSGuard()
 	return a
 }
 
@@ -133,6 +137,15 @@ func (a *ServerController) initRouter(g *gin.RouterGroup) {
 	g.POST("/importDB", requireOverviewManage(), a.importDB)
 	g.POST("/importForeignDB", requireOverviewManage(), a.importForeignDB)
 	g.POST("/getNewEchCert", a.getNewEchCert)
+
+	// DDoS guard lives only on the overview tile rendered for super admins. It
+	// installs host firewall rules as root, so every mutation is escalation-class
+	// and carries requireSuperAdmin(); the read is gated the same way so blocked
+	// IPs and connection snapshots are not exposed to other admins.
+	g.GET("/ddos", requireSuperAdmin(), a.ddosStatus)
+	g.POST("/ddos/config", requireSuperAdmin(), a.ddosConfig)
+	g.POST("/ddos/block", requireSuperAdmin(), a.ddosBlock)
+	g.POST("/ddos/unblock", requireSuperAdmin(), a.ddosUnblock)
 }
 
 // refreshStatus updates the cached server status and collects CPU history.

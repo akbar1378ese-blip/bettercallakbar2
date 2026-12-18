@@ -158,6 +158,14 @@
                         <span class="bo-secnav-label">{{ i18n "pages.settings.apiTokens.nav" }}</span>
                       </button>
                     </div>
+                    <div>
+                      <button type="button" class="bo-secnav-sec" :class="{ 'is-open': sectionKey === '9' }"
+                        :aria-current="sectionKey === '9'"
+                        @click="selectSection('9')">
+                        <a-icon type="hdd"></a-icon>
+                        <span class="bo-secnav-label">{{ i18n "pages.settings.swap.nav" }}</span>
+                      </button>
+                    </div>
 </nav>
                   <div class="bo-secpanes">
                     <div v-if="sectionMounted['1']" v-show="sectionKey === '1'" data-section="1" :style="{ paddingTop: '20px' }">
@@ -183,6 +191,9 @@
                     </div>
                     <div v-if="sectionMounted['8']" v-show="sectionKey === '8'" data-section="8" :style="{ paddingTop: '20px' }">
                       {{ template "settings/panel/api_tokens" . }}
+                    </div>
+                    <div v-if="sectionMounted['9']" v-show="sectionKey === '9'" data-section="9" :style="{ paddingTop: '20px' }">
+                      {{ template "settings/panel/swap" . }}
                     </div>
                   </div>
                 </div>
@@ -304,6 +315,16 @@
       apiTokenBusy: false,
       apiTokenCreated: {},
       apiTokenForm: { name: '', expiresInDays: 0 },
+      // Host swap management. Controls are super-admin only on the server; the
+      // status read rides the same settings page permission.
+      swap: {
+        loading: false,
+        applying: false,
+        offRequested: false,
+        sizeMB: 2048,
+        status: null,
+      },
+      swapPresets: [512, 1024, 2048, 4096, 8192],
       remarkSample: '',
       defaultFragment: {
         packets: "tlshello",
@@ -387,6 +408,74 @@
       }
     },
     methods: {
+      formatSwapMB(mb) {
+        mb = Number(mb) || 0;
+        if (mb <= 0) return "0 MB";
+        if (mb >= 1024) {
+          const gb = Math.round((mb / 1024) * 100) / 100;
+          return gb + " GB";
+        }
+        return Math.round(mb) + " MB";
+      },
+      swapFreeMB(st) {
+        if (!st) return "0 MB";
+        if (st.usedMB > 0) return this.formatSwapMB(Math.max(0, st.totalMB - st.usedMB));
+        return this.formatSwapMB(st.totalMB);
+      },
+      async loadSwapStatus(resetSize) {
+        this.swap.loading = true;
+        try {
+          const msg = await HttpUtil.get("/panel/setting/swap");
+          if (msg.success && msg.obj) {
+            this.swap.status = msg.obj;
+            if (resetSize) {
+              if (msg.obj.managedSizeMB > 0) this.swap.sizeMB = msg.obj.managedSizeMB;
+              else if (msg.obj.totalMB > 0) this.swap.sizeMB = msg.obj.totalMB;
+              else this.swap.sizeMB = 2048;
+            }
+          }
+        } finally {
+          this.swap.loading = false;
+        }
+      },
+      async applySwap() {
+        if (this.swap.applying) return;
+        this.swap.applying = true;
+        this.swap.offRequested = false;
+        try {
+          const msg = await HttpUtil.post("/panel/setting/swap", { sizeMB: this.swap.sizeMB });
+          if (msg.success) {
+            if (msg.obj) this.swap.status = msg.obj;
+            app.$message.success(msg.msg || "");
+            await this.loadSwapStatus(true);
+          } else {
+            app.$message.error(msg.msg || "error");
+            await this.loadSwapStatus(false);
+          }
+        } finally {
+          this.swap.applying = false;
+          this.swap.offRequested = false;
+        }
+      },
+      async disableSwap() {
+        if (this.swap.applying) return;
+        this.swap.applying = true;
+        this.swap.offRequested = true;
+        try {
+          const msg = await HttpUtil.post("/panel/setting/swap", { sizeMB: 0 });
+          if (msg.success) {
+            if (msg.obj) this.swap.status = msg.obj;
+            app.$message.success(msg.msg || "");
+            await this.loadSwapStatus(true);
+          } else {
+            app.$message.error(msg.msg || "error");
+            await this.loadSwapStatus(false);
+          }
+        } finally {
+          this.swap.applying = false;
+          this.swap.offRequested = false;
+        }
+      },
       async loadApiTokens() {
         const msg = await HttpUtil.get("/panel/setting/apiTokens");
         if (msg.success) {
@@ -1618,6 +1707,7 @@
       await this.loadServiceLog();
       await this.loadSslStatus();
       await this.loadApiTokens();
+      await this.loadSwapStatus(true);
       // An operation started before this page load is still going server-side, so
       // pick its progress back up rather than showing an idle one. The poll refills
       // the steps from the server's own array, which holds the whole run.

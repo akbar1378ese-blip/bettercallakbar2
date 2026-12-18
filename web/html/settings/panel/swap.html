@@ -1,0 +1,94 @@
+{{define "settings/panel/swap"}}
+<a-collapse default-active-key="1">
+  <a-collapse-panel key="1" header='{{ i18n "pages.settings.swap.title" }}'>
+    <a-alert v-if="swap.status && swap.status.supported === false" type="warning" show-icon
+      message='{{ i18n "pages.settings.swap.unsupported" }}' :style="{ marginBottom: '16px' }"></a-alert>
+    <a-alert v-else-if="!perms.superAdmin" type="info" show-icon
+      message='{{ i18n "pages.settings.swap.superAdminOnly" }}' :style="{ marginBottom: '16px' }"></a-alert>
+    <a-alert type="info" show-icon
+      message='{{ i18n "pages.settings.swap.desc" }}' :style="{ marginBottom: '16px' }"></a-alert>
+
+    <a-spin :spinning="swap.loading && !swap.status">
+      <a-setting-list-item paddings="small">
+        <template #title>{{ i18n "pages.settings.swap.total" }}</template>
+        <template #description>
+          <span v-if="swap.status && swap.status.enabled">
+            [[ formatSwapMB(swap.status.usedMB) ]] / [[ formatSwapMB(swap.status.totalMB) ]]
+            &middot; {{ i18n "pages.settings.swap.free" }}: [[ swapFreeMB(swap.status) ]]
+          </span>
+          <span v-else>{{ i18n "pages.settings.swap.noSwap" }}</span>
+        </template>
+        <template #control>
+          <a-space wrap>
+            <a-tag :color="swap.status && swap.status.enabled ? 'green' : ''">
+              [[ swap.status ? formatSwapMB(swap.status.totalMB) : '-' ]]
+            </a-tag>
+            <a-button size="small" icon="reload" :loading="swap.loading" @click="loadSwapStatus(true)"></a-button>
+          </a-space>
+        </template>
+      </a-setting-list-item>
+
+      <a-setting-list-item paddings="small">
+        <template #title>{{ i18n "pages.settings.swap.managedFile" }}</template>
+        <template #description>
+          <code>[[ (swap.status && swap.status.managedPath) || '/swapfile-vpnui' ]]</code>
+          <span v-if="swap.status && swap.status.managedSizeMB > 0">
+            &middot; [[ formatSwapMB(swap.status.managedSizeMB) ]]
+          </span>
+        </template>
+        <template #control>
+          <a-tag v-if="swap.status && swap.status.managedActive" color="green">
+            {{ i18n "subscription.active" }}
+          </a-tag>
+          <a-tag v-else>{{ i18n "subscription.inactive" }}</a-tag>
+        </template>
+      </a-setting-list-item>
+
+      <template v-if="swap.status && swap.status.swaps && swap.status.swaps.length">
+        <a-setting-list-item paddings="small" v-for="sw in swap.status.swaps" :key="sw.path">
+          <template #title>
+            <code>[[ sw.path ]]</code>
+            <a-tag v-if="sw.managed" color="purple" :style="{ marginLeft: '6px' }">{{ i18n "pages.settings.swap.managedTag" }}</a-tag>
+          </template>
+          <template #description>
+            [[ formatSwapMB(Math.round(sw.usedBytes / 1048576)) ]] / [[ formatSwapMB(Math.round(sw.sizeBytes / 1048576)) ]] &middot; [[ sw.type ]]
+          </template>
+        </a-setting-list-item>
+      </template>
+
+      <template v-if="perms.superAdmin && swap.status && swap.status.supported !== false">
+        <a-divider :style="{ margin: '12px 0' }"></a-divider>
+        <a-setting-list-item paddings="small">
+          <template #title>{{ i18n "pages.settings.swap.sizeMB" }}</template>
+          <template #description>{{ i18n "pages.settings.swap.offHint" }}</template>
+          <template #control>
+            <a-space wrap>
+              <a-input-number v-model="swap.sizeMB" :min="128" :max="1048576" :step="256"
+                :disabled="swap.applying" style="width: 150px"></a-input-number>
+              <a-button v-for="p in swapPresets" :key="p" size="small" :disabled="swap.applying"
+                @click="swap.sizeMB = p">[[ formatSwapMB(p) ]]</a-button>
+            </a-space>
+          </template>
+        </a-setting-list-item>
+        <div :style="{ marginTop: '12px', textAlign: 'right' }">
+          <a-space wrap>
+            <a-popconfirm
+              title='{{ i18n "pages.settings.swap.turnOffConfirm" }}'
+              :disabled="!swap.status.enabled || swap.applying"
+              @confirm="disableSwap">
+              <a-button danger :loading="swap.applying && swap.offRequested"
+                :disabled="swap.applying || !swap.status.enabled">
+                {{ i18n "pages.settings.swap.turnOff" }}
+              </a-button>
+            </a-popconfirm>
+            <a-button type="primary" icon="save" :loading="swap.applying && !swap.offRequested"
+              :disabled="swap.applying || !(swap.sizeMB >= 128)" @click="applySwap">
+              {{ i18n "pages.settings.service.apply" }}
+            </a-button>
+          </a-space>
+        </div>
+      </template>
+    </a-spin>
+  </a-collapse-panel>
+</a-collapse>
+{{end}}

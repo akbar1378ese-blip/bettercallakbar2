@@ -265,7 +265,7 @@ body.dark .bo-theme-toggle .bo-i-moon { display:block; }
 .bo-bento {
   display:grid; grid-template-columns:1fr; gap:var(--gap-sm);
   grid-template-areas:
-    "ident" "flow" "xray" "users" "manage" "vpnui" "vit" "svc";
+    "ident" "flow" "xray" "users" "manage" "vpnui" "ddos" "vit" "svc";
 }
 @media (min-width:760px) {
   .bo-bento {
@@ -275,6 +275,7 @@ body.dark .bo-theme-toggle .bo-i-moon { display:block; }
       "flow flow flow flow"
       "xray xray users users"
       "manage manage vpnui vpnui"
+      "ddos ddos ddos ddos"
       "vit vit vit vit"
       "svc svc svc svc";
   }
@@ -286,6 +287,7 @@ body.dark .bo-theme-toggle .bo-i-moon { display:block; }
       "ident ident ident ident flow flow flow flow vit vit vit vit"
       "xray xray xray xray users users users users vit vit vit vit"
       "manage manage manage manage vpnui vpnui vpnui vpnui vit vit vit vit"
+      "ddos ddos ddos ddos ddos ddos ddos ddos vit vit vit vit"
       "svc svc svc svc svc svc svc svc svc svc svc svc";
     /* Tiles STRETCH to fill their row (grid's default) rather than sizing to
        content. align-items:start was tried and is worse: it removes the dead
@@ -305,6 +307,7 @@ body.dark .bo-theme-toggle .bo-i-moon { display:block; }
 .bo-t-vpnui { grid-area:vpnui; }
 .bo-t-users { grid-area:users; }
 .bo-t-manage { grid-area:manage; }
+.bo-t-ddos { grid-area:ddos; }
 
 /* ================================================================== *
  * tile
@@ -352,6 +355,85 @@ body.dark .bo-theme-toggle .bo-i-moon { display:block; }
 .bo-tile-head--sub { margin-top:12px; }
 .bo-tile-caption { font-size:var(--fs-sm); color:var(--text-3); line-height:var(--lh-base); }
 .bo-divider { height:1px; background:var(--border); margin:9px 0; }
+
+/* ================================================================== *
+ * DDoS guard tile
+ * ================================================================== */
+
+.bo-ddos-desc { margin-bottom:10px; }
+.bo-ddos-body {
+  display:grid; grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);
+  gap:18px;
+}
+@media (max-width:900px) { .bo-ddos-body { grid-template-columns:1fr; gap:14px; } }
+
+.bo-ddos-row { padding:4px 0; }
+.bo-ddos-fields {
+  display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px; margin:8px 0 6px;
+}
+.bo-ddos-field { display:flex; flex-direction:column; gap:4px; flex:1 1 118px; min-width:0; }
+.bo-ddos-field-label {
+  font-size:var(--fs-xs); font-weight:var(--fw-semibold);
+  text-transform:uppercase; letter-spacing:.04em; color:var(--text-3);
+}
+.bo-ddos-input {
+  width:100%; height:32px; padding:0 10px; font-family:inherit;
+  font-size:var(--fs-sm); color:var(--text);
+  background:var(--surface-2); border:1px solid var(--border);
+  border-radius:var(--radius-sm); outline:none; min-width:0;
+  transition:border-color var(--dur-fast) var(--ease);
+}
+.bo-ddos-input::placeholder { color:var(--text-3); }
+.bo-ddos-input:focus { border-color:var(--accent); }
+.bo-ddos-input:disabled { opacity:.55; cursor:not-allowed; }
+.bo-ddos-input--ip { flex:1 1 160px; direction:ltr; unicode-bidi:isolate; }
+.bo-ddos-input--num { flex:0 0 96px; width:96px; }
+.bo-ddos-save { flex:0 0 auto; }
+
+.bo-ddos-note {
+  font-size:var(--fs-xs); line-height:1.5; color:var(--text-3);
+  margin:6px 0 8px; overflow-wrap:anywhere;
+}
+.bo-ddos-note--warn { color:var(--error); font-weight:var(--fw-semibold); }
+.bo-ddos-manual { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:8px; }
+
+.bo-ddos-col { min-width:0; }
+.bo-ddos-list-head {
+  display:flex; align-items:center; justify-content:space-between; gap:8px;
+  font-size:var(--fs-xs); font-weight:var(--fw-bold);
+  text-transform:uppercase; letter-spacing:.04em; color:var(--text-3);
+  padding-bottom:6px;
+}
+.bo-ddos-list-head--sub { margin-top:12px; }
+.bo-ddos-list { list-style:none; margin:0; padding:0; }
+.bo-ddos-item {
+  display:flex; align-items:center; gap:8px; padding:6px 0;
+  font-size:var(--fs-sm); min-width:0;
+}
+.bo-ddos-item + .bo-ddos-item { border-top:1px solid var(--border); }
+.bo-ddos-ip {
+  flex:1 1 auto; min-width:0; color:var(--text);
+  font-weight:var(--fw-semibold); overflow-wrap:anywhere;
+}
+.bo-ddos-count { font-size:var(--fs-xs); font-weight:var(--fw-bold); color:var(--text-2); }
+.bo-ddos-tag {
+  flex:0 0 auto; font-size:11px; font-weight:var(--fw-bold);
+  text-transform:uppercase; letter-spacing:.03em;
+  padding:2px 7px; border-radius:var(--radius-pill);
+  background:var(--surface-2); color:var(--text-3);
+}
+.bo-ddos-tag--auto { background:var(--warn-weak); color:var(--warn); }
+.bo-ddos-tag--blocked { background:var(--error-weak); color:var(--error); }
+.bo-ddos-until { font-size:var(--fs-xs); color:var(--text-3); flex:0 0 auto; }
+.bo-ddos-link-btn {
+  flex:0 0 auto; border:none; background:transparent; padding:2px 4px;
+  font-family:inherit; font-size:var(--fs-xs); font-weight:var(--fw-semibold);
+  color:var(--accent); cursor:pointer; border-radius:4px;
+}
+.bo-ddos-link-btn:hover { text-decoration:underline; }
+.bo-ddos-link-btn--danger { color:var(--error); }
+.bo-ddos-link-btn[disabled] { opacity:.5; cursor:not-allowed; text-decoration:none; }
+.bo-ddos-empty { font-size:var(--fs-xs); color:var(--text-3); padding:4px 0 2px; }
 
 /* ================================================================== *
  * identity tile
