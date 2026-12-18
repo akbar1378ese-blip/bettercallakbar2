@@ -4,6 +4,8 @@
   var root = document.getElementById('sub-root');
   if (!root) return;
 
+  var reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
   // ---------------------------------------------------------------- locale/RTL
   function readCookie(name) {
     var parts = (document.cookie || '').split(';');
@@ -47,6 +49,18 @@
     data.lastOnlineMs *= 1000;
   }
 
+  // ---------------------------------------------------------------- theme palettes
+  var PALETTES = [
+    { a1: '#7c3aed', a2: '#d946ef', ac: '#a78bfa', on: '#ffffff', name: 'Purple' },
+    { a1: '#059669', a2: '#84cc16', ac: '#34d399', on: '#ffffff', name: 'Green' },
+    { a1: '#d97706', a2: '#facc15', ac: '#fbbf24', on: '#1b1200', name: 'Gold' },
+  ];
+  var palIdx = 0;
+  try {
+    var savedPal = parseInt(localStorage.getItem('subpal'), 10);
+    if (savedPal >= 0 && savedPal < PALETTES.length) palIdx = savedPal;
+  } catch (e) { /* storage may be blocked */ }
+
   // ---------------------------------------------------------------- dates
   function formatDate(ms) {
     if (!ms || ms <= 0) return '-';
@@ -88,16 +102,34 @@
     if (st.key === 'unlimited') pill.classList.add('is-unlimited');
   }
 
+  // ---------------------------------------------------------------- expiry / last online
   var expiryDate = document.getElementById('expiry-date');
   var expirySub = document.getElementById('expiry-sub');
   var expiryStat = document.getElementById('stat-expiry');
+  var expiryRing = document.getElementById('expiry-ring');
+  var expiryArc = document.getElementById('expiry-arc');
   if (data.expireMs > 0) {
     if (expiryDate) expiryDate.textContent = formatDate(data.expireMs);
     var leftMs = data.expireMs - Date.now();
-    if (expirySub && leftMs > 0) {
-      expirySub.textContent = Math.ceil(leftMs / 86400000) + ' d';
+    var daysLeft = Math.max(0, Math.ceil(leftMs / 86400000));
+    if (expirySub) expirySub.textContent = leftMs > 0 ? daysLeft + ' d' : '';
+    if (expiryRing && expiryArc) {
+      expiryRing.classList.add('show');
+      var frac = leftMs > 0 ? Math.max(0, Math.min(1, daysLeft / 30)) : 0;
+      var paintExpiry = function () {
+        expiryArc.style.strokeDasharray = (frac * 100).toFixed(2) + ' 100';
+      };
+      if (window.requestAnimationFrame) {
+        requestAnimationFrame(function () { requestAnimationFrame(paintExpiry); });
+      } else {
+        paintExpiry();
+      }
+      if (daysLeft <= 3) expiryArc.classList.add('is-danger');
     }
-    if (expiryStat && leftMs <= 0) expiryStat.classList.add('is-danger');
+    if (expiryStat) {
+      if (leftMs <= 0) expiryStat.classList.add('is-danger');
+      else if (daysLeft <= 3) expiryStat.classList.add('is-warn');
+    }
   }
   var lastOnlineEl = document.getElementById('last-online');
   if (lastOnlineEl) {
@@ -105,28 +137,56 @@
   }
 
   // ---------------------------------------------------------------- charts
-  var used = data.downloadByte + data.uploadByte;
-  var pct = 0;
-  if (data.totalByte > 0) {
-    pct = Math.max(0, Math.min(100, (used / data.totalByte) * 100));
-  } else {
-    pct = 100; // unlimited: full illuminated ring
-  }
-  var ring = document.getElementById('usage-ring');
+  var usedBytes = data.downloadByte + data.uploadByte;
+  var unlimited = data.totalByte <= 0;
+  var pct = unlimited ? 100 : Math.max(0, Math.min(100, (usedBytes / data.totalByte) * 100));
+  var ringArc = document.getElementById('usage-ring');
   var pctEl = document.getElementById('usage-pct');
-  function paintCharts() {
-    if (ring) {
-      ring.style.strokeDasharray = (data.totalByte > 0 ? pct : 100).toFixed(2) + ' 100';
-      if (data.totalByte <= 0) ring.style.opacity = '0.95';
-    }
-    if (pctEl) pctEl.textContent = data.totalByte > 0 ? Math.round(pct) + '%' : '∞';
+  var donutSvg = document.getElementById('donut-svg');
+  var stop1 = document.getElementById('s1');
+  var stop2 = document.getElementById('s2');
 
+  function ringColors() {
+    if (!unlimited && pct >= 90) return ['#fb7185', '#f87171'];
+    if (!unlimited && pct >= 70) return ['#fbbf24', '#fb923c'];
+    var p = PALETTES[palIdx];
+    return [p.a1, p.a2];
+  }
+  function paintRingColors() {
+    var c = ringColors();
+    if (stop1) stop1.style.stopColor = c[0];
+    if (stop2) stop2.style.stopColor = c[1];
+    if (donutSvg) donutSvg.style.setProperty('--c2', c[1]);
+  }
+  function countUp(el, to) {
+    if (reduceMotion || to <= 0) {
+      el.textContent = Math.round(to) + '%';
+      return;
+    }
+    var t0 = (window.performance && performance.now) ? performance.now() : Date.now();
+    function step(now) {
+      var k = Math.min(1, (now - t0) / 1200);
+      var e = 1 - Math.pow(1 - k, 3);
+      el.textContent = Math.round(to * e) + '%';
+      if (k < 1) window.requestAnimationFrame(step);
+    }
+    window.requestAnimationFrame(step);
+  }
+  function paintCharts() {
+    if (ringArc) {
+      ringArc.style.strokeDasharray = (unlimited ? 100 : pct).toFixed(2) + ' 100';
+    }
+    if (pctEl) {
+      if (unlimited) pctEl.textContent = '∞';
+      else countUp(pctEl, pct);
+    }
     var base = data.totalByte > 0 ? data.totalByte : Math.max(data.downloadByte, data.uploadByte, 1);
     var dlBar = document.getElementById('bar-dl');
     var ulBar = document.getElementById('bar-ul');
     if (dlBar) dlBar.style.width = Math.max(0, Math.min(100, (data.downloadByte / base) * 100)).toFixed(2) + '%';
     if (ulBar) ulBar.style.width = Math.max(0, Math.min(100, (data.uploadByte / base) * 100)).toFixed(2) + '%';
   }
+  paintRingColors();
   if (window.requestAnimationFrame) {
     requestAnimationFrame(function () { requestAnimationFrame(paintCharts); });
   } else {
@@ -135,10 +195,44 @@
 
   var remainedStat = document.getElementById('stat-remained');
   if (remainedStat && data.totalByte > 0) {
-    var leftRatio = (data.totalByte - used) / data.totalByte;
+    var leftRatio = (data.totalByte - usedBytes) / data.totalByte;
     if (leftRatio <= 0) remainedStat.classList.add('is-danger');
     else if (leftRatio <= 0.15) remainedStat.classList.add('is-warn');
   }
+
+  // ---------------------------------------------------------------- palette switcher
+  var palBox = document.getElementById('pal');
+  function applyPalette() {
+    var p = PALETTES[palIdx];
+    var s = document.documentElement.style;
+    s.setProperty('--a1', p.a1);
+    s.setProperty('--a2', p.a2);
+    s.setProperty('--ac', p.ac);
+    s.setProperty('--on', p.on);
+    if (palBox) {
+      var btns = palBox.querySelectorAll('button');
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].setAttribute('aria-pressed', i === palIdx ? 'true' : 'false');
+      }
+    }
+    paintRingColors();
+  }
+  if (palBox) {
+    PALETTES.forEach(function (p, i) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.title = p.name + ' theme';
+      b.setAttribute('aria-label', p.name + ' theme');
+      b.style.background = 'linear-gradient(135deg,' + p.a1 + ',' + p.a2 + ')';
+      b.addEventListener('click', function () {
+        palIdx = i;
+        try { localStorage.setItem('subpal', String(i)); } catch (e) { /* ignore */ }
+        applyPalette();
+      });
+      palBox.appendChild(b);
+    });
+  }
+  applyPalette();
 
   // ---------------------------------------------------------------- toast & copy
   var toast = document.getElementById('sub-toast');
@@ -178,7 +272,6 @@
       return false;
     }
   }
-
   function handleCopy(btn, text) {
     copyText(text).then(function (ok) {
       showToast(ok ? '✓' : '✗');
@@ -187,27 +280,6 @@
       setTimeout(function () { btn.classList.remove('copied'); }, 1400);
     });
   }
-
-  document.addEventListener('click', function (ev) {
-    var btn = ev.target.closest ? ev.target.closest('[data-copy]') : null;
-    if (btn) {
-      ev.preventDefault();
-      handleCopy(btn, btn.getAttribute('data-copy') || '');
-      return;
-    }
-    var fromBtn = ev.target.closest ? ev.target.closest('[data-copy-from]') : null;
-    if (fromBtn) {
-      ev.preventDefault();
-      var scope = fromBtn.closest('.link-card');
-      var src = scope ? scope.querySelector(fromBtn.getAttribute('data-copy-from')) : null;
-      handleCopy(fromBtn, src ? src.textContent.trim() : '');
-      return;
-    }
-    var codeEl = ev.target.closest ? ev.target.closest('.link-url') : null;
-    if (codeEl && codeEl.closest('.link-card')) {
-      handleCopy(null, codeEl.textContent.trim());
-    }
-  });
 
   // ---------------------------------------------------------------- QR codes
   function drawQR(id, value) {
@@ -220,8 +292,8 @@
         value: value,
         size: 352,
         level: 'M',
-        background: '#071318',
-        foreground: '#d9ffef',
+        background: '#ffffff',
+        foreground: '#0b1020',
       });
     } catch (e) {
       /* QR failure must never break the page */
@@ -230,6 +302,45 @@
   drawQR('qr-main', data.subUrl);
   drawQR('qr-json', data.subJsonUrl);
   drawQR('qr-clash', data.subClashUrl);
+
+  // ---------------------------------------------------------------- QR modal
+  var qrModal = document.getElementById('qr-modal');
+  var qrModalCanvas = document.getElementById('qr-modal-canvas');
+  var qrModalTitle = document.getElementById('qr-modal-title');
+  var qrModalClose = document.getElementById('qr-modal-close');
+  function openQrModal(text, label) {
+    if (!qrModal || !qrModalCanvas || !text) return;
+    if (qrModalTitle) qrModalTitle.textContent = label || 'QR';
+    try {
+      if (typeof QRious !== 'undefined') {
+        new QRious({
+          element: qrModalCanvas,
+          value: text,
+          size: 640,
+          level: 'M',
+          background: '#ffffff',
+          foreground: '#0b1020',
+        });
+      }
+    } catch (e) { /* ignore */ }
+    qrModal.classList.add('open');
+    qrModal.setAttribute('aria-hidden', 'false');
+    if (qrModalClose && qrModalClose.focus) qrModalClose.focus();
+  }
+  function closeQrModal() {
+    if (!qrModal) return;
+    qrModal.classList.remove('open');
+    qrModal.setAttribute('aria-hidden', 'true');
+  }
+  if (qrModalClose) qrModalClose.addEventListener('click', closeQrModal);
+  if (qrModal) {
+    qrModal.addEventListener('click', function (ev) {
+      if (ev.target === qrModal) closeQrModal();
+    });
+  }
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') closeQrModal();
+  });
 
   // ---------------------------------------------------------------- link labels
   function linkName(link, idx) {
@@ -291,6 +402,38 @@
     }
   });
 
+  // ---------------------------------------------------------------- click handling
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target.closest ? ev.target.closest('[data-copy]') : null;
+    if (btn) {
+      ev.preventDefault();
+      handleCopy(btn, btn.getAttribute('data-copy') || '');
+      return;
+    }
+    var fromBtn = ev.target.closest ? ev.target.closest('[data-copy-from]') : null;
+    if (fromBtn) {
+      ev.preventDefault();
+      var scope = fromBtn.closest('.link-card');
+      var src = scope ? scope.querySelector(fromBtn.getAttribute('data-copy-from')) : null;
+      handleCopy(fromBtn, src ? src.textContent.trim() : '');
+      return;
+    }
+    var qrBtn = ev.target.closest ? ev.target.closest('[data-qr-from]') : null;
+    if (qrBtn) {
+      ev.preventDefault();
+      var qrScope = qrBtn.closest('.link-card');
+      var qrSrc = qrScope ? qrScope.querySelector(qrBtn.getAttribute('data-qr-from')) : null;
+      var qrText = qrSrc ? qrSrc.textContent.trim() : '';
+      var nameNode = qrScope ? qrScope.querySelector('[data-link-name]') : null;
+      if (qrText) openQrModal(qrText, nameNode ? nameNode.textContent.trim() : 'QR');
+      return;
+    }
+    var codeEl = ev.target.closest ? ev.target.closest('.link-url') : null;
+    if (codeEl && codeEl.closest('.link-card')) {
+      handleCopy(null, codeEl.textContent.trim());
+    }
+  });
+
   // ---------------------------------------------------------------- apps
   function openUrl(url) {
     if (!url) return;
@@ -319,6 +462,21 @@
     }
   }
 
+  Array.prototype.forEach.call(document.querySelectorAll('[data-app]'), function (btn) {
+    if (btn.querySelector('.mg')) return;
+    var name = (btn.textContent || '').trim();
+    if (!name) return;
+    var h = 0;
+    for (var i = 0; i < name.length; i++) h += name.charCodeAt(i) * 7;
+    h %= 360;
+    var badge = document.createElement('i');
+    badge.className = 'mg';
+    badge.setAttribute('aria-hidden', 'true');
+    badge.textContent = name.charAt(0).toUpperCase();
+    badge.style.background = 'linear-gradient(135deg,hsl(' + h + ',70%,52%),hsl(' + ((h + 40) % 360) + ',70%,36%))';
+    btn.insertBefore(badge, btn.firstChild);
+  });
+
   document.addEventListener('click', function (ev) {
     var btn = ev.target.closest ? ev.target.closest('[data-app]') : null;
     if (!btn) return;
@@ -336,56 +494,62 @@
   (function matrix() {
     var canvas = document.getElementById('bg-matrix');
     if (!canvas) return;
-    var ctx = canvas.getContext('2d');
+    if (reduceMotion) {
+      canvas.style.display = 'none';
+      Array.prototype.forEach.call(document.querySelectorAll('animateTransform'), function (el) {
+        if (el.remove) el.remove();
+      });
+      return;
+    }
+    var ctx = canvas.getContext && canvas.getContext('2d');
     if (!ctx) return;
-    var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var glyphs = '01アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン';
-    var fontSize = 14;
+    var glyphs = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワン0123456789ABCDEF<>/{}[]=+*#$%&;:';
+    var fontSize = 16;
     var cols = 0;
     var drops = [];
+    var speeds = [];
     function resize() {
       canvas.width = Math.max(1, window.innerWidth);
       canvas.height = Math.max(1, window.innerHeight);
       cols = Math.ceil(canvas.width / fontSize);
       drops = new Array(cols);
+      speeds = new Array(cols);
       for (var i = 0; i < cols; i++) {
-        drops[i] = Math.floor(Math.random() * (canvas.height / fontSize));
-      }
-      ctx.fillStyle = 'rgba(4, 7, 10, 0.9)';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-    }
-    function draw() {
-      ctx.fillStyle = 'rgba(4, 7, 10, 0.12)';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.font = fontSize + 'px monospace';
-      for (var i = 0; i < cols; i++) {
-        var ch = glyphs.charAt(Math.floor(Math.random() * glyphs.length));
-        ctx.fillStyle = Math.random() > 0.86 ? 'rgba(170, 240, 255, 0.75)' : 'rgba(53, 245, 168, 0.42)';
-        ctx.fillText(ch, i * fontSize, drops[i] * fontSize);
-        if (drops[i] * fontSize > canvas.height && Math.random() > 0.975) {
-          drops[i] = 0;
-        }
-        drops[i]++;
+        drops[i] = -Math.random() * (canvas.height / fontSize);
+        speeds[i] = 0.5 + Math.random() * 0.9;
       }
     }
     resize();
-    if (reduceMotion) {
-      for (var k = 0; k < 900; k++) draw();
-      window.addEventListener('resize', function () {
-        resize();
-        for (var j = 0; j < 900; j++) draw();
-      });
-      return;
-    }
+    var resizeTimer = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(resize, 250);
+    });
     var last = 0;
-    var frame = function (ts) {
-      if (!document.hidden && ts - last > 45) {
-        draw();
-        last = ts;
-      }
+    function frame(ts) {
       window.requestAnimationFrame(frame);
-    };
+      if (document.hidden || ts - last < 55) return;
+      last = ts;
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = 'rgba(0,0,0,0.1)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.font = fontSize + 'px monospace';
+      for (var i = 0; i < cols; i++) {
+        var py = Math.floor(drops[i]) * fontSize;
+        if (py > 0) {
+          ctx.fillStyle = 'rgba(34,197,94,0.72)';
+          ctx.fillText(glyphs.charAt((Math.random() * glyphs.length) | 0), i * fontSize, py - fontSize);
+          ctx.fillStyle = 'rgba(220,252,231,0.86)';
+          ctx.fillText(glyphs.charAt((Math.random() * glyphs.length) | 0), i * fontSize, py);
+        }
+        if (py > canvas.height && Math.random() > 0.97) {
+          drops[i] = 0;
+          speeds[i] = 0.5 + Math.random() * 0.9;
+        }
+        drops[i] += speeds[i];
+      }
+    }
     window.requestAnimationFrame(frame);
-    window.addEventListener('resize', resize);
   })();
 })();
