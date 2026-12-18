@@ -2,6 +2,7 @@ package sub
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -35,6 +36,7 @@ type SubConfigFile struct {
 
 // SubConfigLink is the page-facing half: what to show and where to fetch it.
 type SubConfigLink struct {
+	Protocol string
 	Label    string
 	Filename string
 	Url      string
@@ -107,11 +109,29 @@ func (s *SubService) ConfigLinks(subId, host, scheme, hostWithPort, subPath stri
 	links := make([]SubConfigLink, 0, len(files))
 	for _, f := range files {
 		links = append(links, SubConfigLink{
+			Protocol: f.Protocol,
 			Label:    f.Label,
 			Filename: f.Filename,
 			Url:      strings.TrimRight(base, "/") + "/configs/" + f.Key,
 		})
 	}
+	// The page shows these as the quick download row: OpenVPN profiles first, then
+	// WireGuard / AmneziaWG configs, then the GRE recipes that have no client app at
+	// all. Ordering here (stable, so inbounds keep their relative order inside each
+	// group) keeps the row predictable instead of following whichever inbound the
+	// admin happened to create first.
+	protoRank := map[string]int{"openvpn": 0, "wg-c": 1, "awg": 2, "gre": 3}
+	sort.SliceStable(links, func(i, j int) bool {
+		ri, iok := protoRank[links[i].Protocol]
+		rj, jok := protoRank[links[j].Protocol]
+		if !iok {
+			ri = 9
+		}
+		if !jok {
+			rj = 9
+		}
+		return ri < rj
+	})
 	return links
 }
 

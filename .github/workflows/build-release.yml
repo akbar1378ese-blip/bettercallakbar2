@@ -36,8 +36,9 @@ jobs:
 
       - name: Regression tests
         run: |
-          go test ./web/service -run 'TestSaveAccountWithoutInboundReadsInt64Limits' -count=1
-          go test ./sub -run 'TestGetSubsPutsMirzabotRecognisedSchemeFirstWithWireGuardAndOpenVPN|TestGetInboundsBySubIdIncludesNativeWireguard|TestSortSubscriptionLinksKeepsRecognisedSchemesFirst' -count=1
+          go test ./web/service -run 'TestSaveAccountWithoutInboundReadsInt64Limits|TestNormalizeInboundIPMode|TestApplyInboundIPModes' -count=1
+          go test ./web -run 'TestTranslationsAreValidToml|TestTranslationKeyParity|TestLegacyInboundFormsCarryEveryField|TestInboundModalServesTheChosenForm' -count=1
+          go test ./sub -run 'TestGetSubsPutsMirzabotRecognisedSchemeFirstWithWireGuardAndOpenVPN|TestGetInboundsBySubIdIncludesNativeWireguard|TestSortSubscriptionLinksKeepsRecognisedSchemesFirst|TestGetSubsReadsTrafficRowBeforeMigrationCompletes|TestGetSubsPrefersTrafficRowOverStaleAccountQuota|TestSubPageLanguage' -count=1
 
       - name: Build
         run: |

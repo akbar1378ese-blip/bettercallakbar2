@@ -1193,6 +1193,12 @@ func (s *InboundService) validateInboundConfig(inbound *model.Inbound) error {
 		return common.NewError(fmt.Sprintf("IP limit strategy must be \"reject\" or \"accept\" (got %q)", inbound.IPLimitStrategy))
 	}
 
+	switch inbound.IPMode {
+	case "", InboundIPModeDefault, InboundIPModeIPv4, InboundIPModeIPv6:
+	default:
+		return common.NewError(fmt.Sprintf("Inbound IP mode must be \"default\", \"ipv4\" or \"ipv6\" (got %q)", inbound.IPMode))
+	}
+
 	if inbound.Protocol == "openvpn" {
 		var st struct {
 			TcpEnable      bool   `json:"tcpEnable"`
@@ -1312,6 +1318,15 @@ func (s *InboundService) AddInbound(inbound *model.Inbound) (*model.Inbound, boo
 	// stored.
 	if err := NormalizeInboundSettings(inbound); err != nil {
 		return inbound, false, err
+	}
+
+	// Normalize the IP mode before anything validates or persists the row, so an
+	// empty/omitted value reads back as "default" and an unknown value is rejected
+	// instead of being silently ignored at config-build time.
+	if ipMode, err := NormalizeInboundIPMode(inbound.IPMode); err != nil {
+		return inbound, false, err
+	} else {
+		inbound.IPMode = ipMode
 	}
 
 	// Before anything parses the settings, so the emails checked below and the ones
@@ -1588,6 +1603,12 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 	// persisted are the same strings.
 	inbound.Settings = normalizeClientEmails(inbound.Settings)
 
+	if ipMode, err := NormalizeInboundIPMode(inbound.IPMode); err != nil {
+		return inbound, false, err
+	} else {
+		inbound.IPMode = ipMode
+	}
+
 	if err := s.validateInboundConfig(inbound); err != nil {
 		return inbound, false, err
 	}
@@ -1782,6 +1803,7 @@ func (s *InboundService) UpdateInbound(inbound *model.Inbound) (*model.Inbound, 
 	oldInbound.SpeedLimitAfter = inbound.SpeedLimitAfter
 	oldInbound.IPLimit = inbound.IPLimit
 	oldInbound.IPLimitStrategy = inbound.IPLimitStrategy
+	oldInbound.IPMode = inbound.IPMode
 	oldInbound.Listen = inbound.Listen
 	oldInbound.Port = inbound.Port
 	oldInbound.Protocol = inbound.Protocol

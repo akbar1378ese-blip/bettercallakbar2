@@ -361,6 +361,32 @@
     <div class="bo-if-sec" data-sec="network" v-show="inModal.section === 'network'">
       <h4 class="bo-if-h">Network</h4>
       <p class="bo-if-d">The addresses and resolvers this inbound hands its clients.</p>
+
+      <!-- Outbound address family for this inbound. Applies to every protocol and
+           is persisted as the IPMode column; the server synthesizes a family-pinned
+           freedom outbound and routing rule only for ipv4/ipv6, so "default" leaves
+           the generated Xray config untouched. -->
+      <a-form
+          :colon="false"
+          :label-col="{ md: {span:8} }"
+          :wrapper-col="{ md: {span:14} }"
+      >
+          <a-form-item>
+              <template slot="label">
+                  <a-tooltip>
+                      <template slot="title">{{ i18n "pages.inbounds.ipModeDesc" }}</template>
+                      {{ i18n "pages.inbounds.ipMode" }}
+                      <a-icon type="question-circle"></a-icon>
+                  </a-tooltip>
+              </template>
+              <a-radio-group v-model="dbInbound.ipMode" button-style="solid">
+                  <a-radio-button value="default">{{ i18n "pages.inbounds.ipModeDefault" }}</a-radio-button>
+                  <a-radio-button value="ipv4">IPv4</a-radio-button>
+                  <a-radio-button value="ipv6">IPv6</a-radio-button>
+              </a-radio-group>
+          </a-form-item>
+      </a-form>
+
       <template v-if="inbound.protocol === Protocols.OPENVPN">{{template "form/openvpn/network"}}</template>
       <template v-if="inbound.protocol === Protocols.OPENCONNECT">{{template "form/openconnect/network"}}</template>
       <template v-if="inbound.protocol === Protocols.SSTP">{{template "form/sstp/network"}}</template>
@@ -494,6 +520,11 @@
               ></a-input-number>
           </a-form-item>
 
+          <!-- Resellers do not get to see or touch the traffic multiplier inputs:
+               the server still carries the stored values through the save payload
+               (inbounds.html posts them from dbInbound), so hiding this section
+               never zeroes an inbound's multiplier. -->
+          <template v-if="!RESELLER.isReseller">
           <a-form-item>
               <template slot="label">
                   <a-tooltip>
@@ -540,6 +571,7 @@
                       :step="0.5"
                   ></a-input-number>
               </a-form-item>
+          </template>
           </template>
 
           <a-form-item>

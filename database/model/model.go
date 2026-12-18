@@ -329,6 +329,14 @@ type Inbound struct {
 	// empty string to reject anyway, so the default is belt-and-braces, not the contract).
 	IPLimitStrategy string `json:"ipLimitStrategy" form:"ipLimitStrategy" gorm:"default:reject"`
 
+	// IP Mode selects the address family for OUTBOUND connections made on behalf
+	// of this inbound: "default" (no constraint, the operator's routing decides),
+	// "ipv4" or "ipv6". Stored on the row rather than in Settings for the same
+	// reason as the limits above: Settings goes verbatim to Xray for native
+	// protocols. The routing/outbound synthesis is in inboundipmode.go; "default"
+	// adds nothing to the generated config, so existing configs stay byte-equal.
+	IPMode string `json:"ipMode" form:"ipMode" gorm:"default:default"`
+
 	// Xray configuration fields
 	Listen         string   `json:"listen" form:"listen"`
 	Port           int      `json:"port" form:"port"`

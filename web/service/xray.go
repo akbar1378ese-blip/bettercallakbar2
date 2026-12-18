@@ -528,6 +528,13 @@ func (s *XrayService) GetXrayConfig() (*xray.Config, error) {
 		logger.Warning("could not synthesize the carrier bridges:", err)
 	}
 
+	// Per-inbound IPv4/IPv6 egress selection. Runs last so it sees every inbound
+	// tag (native, dokodemo and socks alike all reuse the inbound's own Tag) and so
+	// its rules can sit after the operator's blackhole rules and before catch-alls.
+	if err := applyInboundIPModes(xrayConfig, inbounds); err != nil {
+		logger.Warning("could not apply inbound IP modes:", err)
+	}
+
 	return xrayConfig, nil
 }
 

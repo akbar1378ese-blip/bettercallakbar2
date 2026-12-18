@@ -33,10 +33,13 @@ import (
 //     and the others showed none, and a disabled account got its ⛔️N/A marker on
 //     one node out of three.
 //
-// The fix is to resolve the identity ONCE per response and have every membership
-// read that, which is what subScope does. It is gated on the accounts backfill
-// having completed: before then settings.clients is the only truth, the accounts
-// table may be empty or partial, and the legacy per-inbound path stays in charge.
+// The subscription layer resolves the identity ONCE per response and has every
+// membership read that, which is what subScope does. The client_traffics row is read
+// by email unconditionally, whatever the migration state of the accounts table: it is
+// what the panel's account list and the enforcement paths act on, so the header (and
+// the clients that read it) must report the same figures. The accounts row only
+// supplies quota/expiry/enable when no traffic row exists yet, and is still gated on
+// the accounts backfill having completed.
 
 // subScope is the per-RESPONSE state one subscription is rendered with.
 //
@@ -114,40 +117,47 @@ func (sc *subScope) account(email string) *model.Account {
 	return account
 }
 
-// traffic is the account-wide view of one identity: quota and expiry from the
-// ACCOUNT (one value, however many inbounds serve it) and usage from its single
-// client_traffics row. ok is false when the email has no account, and the caller
-// then keeps reading the inbound's own preloaded row.
+// traffic is the panel-wide view of one identity: usage, quota, expiry and enable
+// all come from its single client_traffics row (the same row the panel list and the
+// enforcement job read), whether or not the accounts backfill has completed. The
+// account row is the fallback only when no traffic row exists yet: it supplies the
+// quota/expiry/enable a never-counted account should still report. ok is false when
+// there is neither a traffic row nor an account, and the caller then keeps reading
+// the inbound's own preloaded row.
 func (sc *subScope) traffic(email string) (xray.ClientTraffic, bool) {
 	if sc == nil {
 		return xray.ClientTraffic{}, false
 	}
 	key := identityKey(email)
+	if key == "" {
+		return xray.ClientTraffic{}, false
+	}
 	if cached, ok := sc.traffics[key]; ok {
 		return cached.traffic, cached.ok
 	}
 
-	account := sc.account(email)
-	if account == nil {
-		sc.traffics[key] = identityTraffic{}
-		return xray.ClientTraffic{}, false
-	}
-
 	row, counted := accountTrafficRow(key)
+	account := sc.account(email)
 	if !counted {
-		// Never counted: no traffic row exists yet. Usage is zero and the enable
-		// flag is the account's own, so a brand-new but disabled account still shows
-		// its ⛔️N/A marker instead of looking like a working node.
-		row = xray.ClientTraffic{Enable: account.Enable}
-	} else {
+		if account == nil {
+			sc.traffics[key] = identityTraffic{}
+			return xray.ClientTraffic{}, false
+		}
+		// Never counted: no traffic row exists yet. Usage is zero and quota, expiry
+		// and the enable flag are the account's own, so a brand-new but disabled
+		// account still shows its ⛔️N/A marker instead of looking like a working node.
+		row = xray.ClientTraffic{
+			Enable:     account.Enable,
+			Total:      account.TotalGB,
+			ExpiryTime: account.ExpiryTime,
+		}
+	} else if account != nil {
 		// Both flags matter and they legitimately disagree for a while: the account
 		// carries the operator's intent while the traffic row is what the
 		// enforcement job flipped when the quota ran out. Either being false means
 		// the account cannot be used right now.
 		row.Enable = row.Enable && account.Enable
 	}
-	row.Total = account.TotalGB
-	row.ExpiryTime = account.ExpiryTime
 
 	sc.traffics[key] = identityTraffic{traffic: row, ok: true}
 	return row, true

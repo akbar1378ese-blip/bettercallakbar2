@@ -236,30 +236,32 @@ func TestGetClashReportsAccountQuotaAcrossInbounds(t *testing.T) {
 	}
 }
 
-// The account is authoritative for quota and expiry, so a stale client_traffics row
-// (the projection writes both, and they can disagree for a window) must not be what
-// the customer is billed against.
-func TestGetSubsPrefersAccountQuotaOverStaleTrafficRow(t *testing.T) {
+// The client_traffics row is what the panel list and the enforcement paths act on,
+// so it is authoritative for quota and expiry too. A stale accounts row (the
+// projection writes both, and they can disagree for a window) must not report a
+// quota or expiry the customer is not actually held to.
+func TestGetSubsPrefersTrafficRowOverStaleAccountQuota(t *testing.T) {
 	newSubTestDB(t)
 	markAccountsMigrated(t)
 
 	const email = "alice@example.com"
 	const subId = "sub-alice"
-	accountExpiry := time.Now().Add(60 * 24 * time.Hour).UnixMilli()
+	rowExpiry := time.Now().Add(10 * 24 * time.Hour).UnixMilli()
+	accountExpiry := rowExpiry + (50 * 24 * time.Hour).Milliseconds()
 
 	vless := seedSubInbound(t, model.VLESS, 40401, "Germany", subClient(email, subId))
-	seedTraffic(t, vless.Id, email, gb, gb, 10*gb, time.Now().UnixMilli())
+	seedTraffic(t, vless.Id, email, gb, gb, 10*gb, rowExpiry)
 	seedAccount(t, email, 200*gb, accountExpiry, vless.Id)
 
 	_, _, traffic, err := subSvc().GetSubs(subId, "vpn.example.com")
 	if err != nil {
 		t.Fatalf("GetSubs: %v", err)
 	}
-	if traffic.Total != 200*gb {
-		t.Errorf("total = %d, want the account's %d", traffic.Total, 200*gb)
+	if traffic.Total != 10*gb {
+		t.Errorf("total = %d, want the traffic row's %d", traffic.Total, 10*gb)
 	}
-	if traffic.ExpiryTime != accountExpiry {
-		t.Errorf("expire = %d, want the account's %d", traffic.ExpiryTime, accountExpiry)
+	if traffic.ExpiryTime != rowExpiry {
+		t.Errorf("expire = %d, want the traffic row's %d", traffic.ExpiryTime, rowExpiry)
 	}
 }
 
@@ -289,11 +291,12 @@ func TestGetSubsReportsAccountWithNoTrafficRowYet(t *testing.T) {
 	}
 }
 
-// THE GATE. The accounts tables can be fully populated while the backfill has not
-// been verified, and until it is, settings.clients is the only truth. An account
-// row must not be read then, however tempting it looks, so the legacy per-inbound
-// aggregation (collapse and all) is what an unmigrated panel keeps getting.
-func TestGetSubsIgnoresAccountsBeforeMigrationCompletes(t *testing.T) {
+// The traffic row is read regardless of the accounts backfill: before the backfill
+// has been verified, one client_traffics row per identity is still the only record
+// of what that identity has used, and the panel list and enforcement already act on
+// it. The half-built accounts row is NOT read (its figures must not override the
+// traffic row or invent quota), so the panel reports the traffic row's real numbers.
+func TestGetSubsReadsTrafficRowBeforeMigrationCompletes(t *testing.T) {
 	newSubTestDB(t)
 	// Deliberately NOT calling markAccountsMigrated.
 
@@ -304,15 +307,19 @@ func TestGetSubsIgnoresAccountsBeforeMigrationCompletes(t *testing.T) {
 	vless := seedSubInbound(t, model.VLESS, 40601, "Germany", subClient(email, subId))
 	trojan := seedSubInbound(t, model.Trojan, 40602, "France", subClient(email, subId))
 	seedTraffic(t, vless.Id, email, gb, gb, 100*gb, expiry)
-	seedAccount(t, email, 100*gb, expiry, vless.Id, trojan.Id)
+	// A different account figure that must NOT be used: the backfill is unverified.
+	seedAccount(t, email, 999*gb, expiry+999000, vless.Id, trojan.Id)
 
 	_, _, traffic, err := subSvc().GetSubs(subId, "vpn.example.com")
 	if err != nil {
 		t.Fatalf("GetSubs: %v", err)
 	}
-	if traffic.Total != 0 || traffic.ExpiryTime != 0 {
-		t.Errorf("total/expire = %d/%d, want 0/0: an unmigrated panel must keep the legacy answer, not read half-built account rows",
-			traffic.Total, traffic.ExpiryTime)
+	if traffic.Total != 100*gb || traffic.ExpiryTime != expiry {
+		t.Errorf("total/expire = %d/%d, want the traffic row's %d/%d",
+			traffic.Total, traffic.ExpiryTime, 100*gb, expiry)
+	}
+	if traffic.Up != gb || traffic.Down != gb {
+		t.Errorf("usage = %d/%d, want %d/%d", traffic.Up, traffic.Down, gb, gb)
 	}
 }
 

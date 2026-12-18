@@ -65,6 +65,23 @@
         <a-input v-model.trim="inbound.listen"></a-input>
     </a-form-item>
 
+    <!-- Outbound address family. Mirrors the rail form's Network section; the
+         server persists it as IPMode and only adds config when ipv4/ipv6 is chosen. -->
+    <a-form-item>
+        <template slot="label">
+            <a-tooltip>
+                <template slot="title">{{ i18n "pages.inbounds.ipModeDesc" }}</template>
+                {{ i18n "pages.inbounds.ipMode" }}
+                <a-icon type="question-circle"></a-icon>
+            </a-tooltip>
+        </template>
+        <a-radio-group v-model="dbInbound.ipMode" button-style="solid">
+            <a-radio-button value="default">{{ i18n "pages.inbounds.ipModeDefault" }}</a-radio-button>
+            <a-radio-button value="ipv4">IPv4</a-radio-button>
+            <a-radio-button value="ipv6">IPv6</a-radio-button>
+        </a-radio-group>
+    </a-form-item>
+
     <!-- IKEv2 listen ports (Port + NAT-T Port) sit here, directly under Listen IP.
          Rendered only for ikev2; the single/multi port fields below both exclude
          ikev2, so there is no duplicate port field. -->
@@ -247,6 +264,9 @@
         ></a-input-number>
     </a-form-item>
 
+    <!-- Hidden for resellers; the stored values still ride the save payload
+         (inbounds.html posts them from dbInbound), so nothing is zeroed. -->
+    <template v-if="!RESELLER.isReseller">
     <a-form-item>
         <template slot="label">
             <a-tooltip>
@@ -293,6 +313,7 @@
                 :step="0.5"
             ></a-input-number>
         </a-form-item>
+    </template>
     </template>
 
     <a-form-item>

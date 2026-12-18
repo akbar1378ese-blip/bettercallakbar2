@@ -26,6 +26,7 @@ class DBInbound {
         // columns' own defaults so an Add form starts on the same values a fresh row gets.
         this.ipLimit = 0;
         this.ipLimitStrategy = "reject";
+        this.ipMode = "default";
 
         this.listen = "";
         this.port = 0;
@@ -39,6 +40,9 @@ class DBInbound {
             return;
         }
         ObjectUtil.cloneProps(this, data);
+        if (!this.ipMode) {
+            this.ipMode = "default";
+        }
     }
 
     get totalGB() {

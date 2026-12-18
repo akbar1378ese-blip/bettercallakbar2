@@ -103,14 +103,14 @@ func (s *SubService) resolveDatepicker() string {
 // resolveTraffic answers with the traffic figures one membership reports, and says
 // where they came from:
 //
-//   - accountBacked: the row is the ACCOUNT's (quota and expiry from the account,
-//     usage from its single client_traffics row), so the header has to count it
+//   - accountBacked: the row is the panel-wide one (client_traffics by email, with
+//     the accounts row as the no-traffic-row fallback), so the header has to count it
 //     once however many inbounds serve that account.
 //   - exists: there are figures at all. The Show Info suffix is skipped without
 //     them, which is what an account that has never been counted gets.
 //
-// The per-inbound fallback is the legacy path, unchanged, and is what an unmigrated
-// panel keeps using.
+// The per-inbound fallback is the legacy path, unchanged, and is what an identity
+// with no traffic row and no account (a pre-accounts panel) keeps using.
 func (s *SubService) resolveTraffic(inbound *model.Inbound, email string) (traffic xray.ClientTraffic, accountBacked bool, exists bool) {
 	if row, ok := s.scope.traffic(email); ok {
 		return row, true, true

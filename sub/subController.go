@@ -144,7 +144,13 @@ func (a *SUBController) subs(c *gin.Context) {
 			// config files as downloads. Rendered only for the browser view, since a
 			// subscription client has no use for them.
 			page.Configs = a.subService.ConfigLinks(subId, host, scheme, hostWithPort, a.subPath)
+			// Language/direction for the standalone page shell. The localizer already
+			// translated the strings; this only tells the browser how to lay them out.
+			cookieLang, _ := c.Cookie("lang")
+			uiLang, uiDir := subPageLanguage(cookieLang, c.GetHeader("Accept-Language"))
 			c.HTML(200, "subpage.html", gin.H{
+				"lang":         uiLang,
+				"dir":          uiDir,
 				"title":        "subscription.title",
 				"cur_ver":      config.GetVersion(),
 				"asset_ver":    config.GetAssetVersion(),
