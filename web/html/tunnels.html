@@ -21,7 +21,7 @@
                   </span>
                 </div>
                 <a-alert type="info" show-icon :style="{ marginTop: '12px' }"
-                  :message='{{ i18n "pages.tunnels.roleHint" }}'></a-alert>
+                  message='{{ i18n "pages.tunnels.roleHint" }}'></a-alert>
               </a-card>
 
               <a-card hoverable :bodyStyle="{ padding: 0 }">
@@ -137,13 +137,13 @@
 
       <!-- Add / edit tunnel -->
       <a-modal :visible="modal.visible" :title="modal.title" :confirm-loading="modal.loading"
-        :mask-closable="false" width="720px" :ok-text="modal.okText" :cancel-text='{{ i18n "cancel" }}'
+        :mask-closable="false" width="720px" :ok-text="modal.okText" cancel-text='{{ i18n "cancel" }}'
         :class="themeSwitcher.currentTheme" @ok="submitTunnel" @cancel="modal.visible = false">
         <a-form :colon="false" :label-col="{ md: { span: 7 } }" :wrapper-col="{ md: { span: 15 } }">
-          <a-form-item :label='{{ i18n "pages.tunnels.name" }}'>
+          <a-form-item label='{{ i18n "pages.tunnels.name" }}'>
             <a-input v-model.trim="modal.form.name"></a-input>
           </a-form-item>
-          <a-form-item :label='{{ i18n "pages.tunnels.role" }}'>
+          <a-form-item label='{{ i18n "pages.tunnels.role" }}'>
             <a-radio-group v-model="modal.form.role" button-style="solid" @change="onRoleChange">
               <a-radio-button value="server">{{ i18n "pages.tunnels.roleServer" }}</a-radio-button>
               <a-radio-button value="client">{{ i18n "pages.tunnels.roleClient" }}</a-radio-button>
@@ -152,7 +152,7 @@
               [[ modal.form.role === 'server' ? '{{ i18n "pages.tunnels.roleServerDesc" }}' : '{{ i18n "pages.tunnels.roleClientDesc" }}' ]]
             </div>
           </a-form-item>
-          <a-form-item :label='{{ i18n "pages.tunnels.transport" }}'>
+          <a-form-item label='{{ i18n "pages.tunnels.transport" }}'>
             <a-select v-model="modal.form.transport" @change="onTransportChange">
               <a-select-option value="tcp">TCP</a-select-option>
               <a-select-option value="tcpmux">TCP-Mux</a-select-option>
@@ -163,46 +163,46 @@
           </a-form-item>
 
           <template v-if="modal.form.role === 'server'">
-            <a-form-item :label='{{ i18n "pages.tunnels.bindAddr" }}'>
+            <a-form-item label='{{ i18n "pages.tunnels.bindAddr" }}'>
               <a-input v-model.trim="modal.form.bindAddr" placeholder="0.0.0.0:8443"></a-input>
               <div style="font-size: 12px; color: #8c8c8c">{{ i18n "pages.tunnels.bindHint" }}</div>
             </a-form-item>
-            <a-form-item :label='{{ i18n "pages.tunnels.advertiseAddr" }}'>
+            <a-form-item label='{{ i18n "pages.tunnels.advertiseAddr" }}'>
               <a-input v-model.trim="modal.form.advertiseAddr" placeholder="1.2.3.4:8443"></a-input>
               <div style="font-size: 12px; color: #8c8c8c">{{ i18n "pages.tunnels.advertiseHint" }}</div>
             </a-form-item>
-            <a-form-item :label='{{ i18n "pages.tunnels.mappings" }}'>
+            <a-form-item label='{{ i18n "pages.tunnels.mappings" }}'>
               <a-textarea v-model="modal.form.mappings" :rows="4" placeholder="443=127.0.0.1:8443&#10;10000-10009"></a-textarea>
               <div style="font-size: 12px; color: #8c8c8c; white-space: pre-line">{{ i18n "pages.tunnels.mappingsHint" }}</div>
             </a-form-item>
-            <a-form-item v-if="isWs(modal.form.transport)" :label='{{ i18n "pages.tunnels.path" }}'>
+            <a-form-item v-if="isWs(modal.form.transport)" label='{{ i18n "pages.tunnels.path" }}'>
               <a-input v-model.trim="modal.form.path" placeholder="/vpnui-tunnel"></a-input>
             </a-form-item>
           </template>
 
           <template v-else>
-            <a-form-item :label='{{ i18n "pages.tunnels.remoteAddr" }}'>
+            <a-form-item label='{{ i18n "pages.tunnels.remoteAddr" }}'>
               <a-input v-model.trim="modal.form.remoteAddr" placeholder="1.2.3.4:8443"></a-input>
             </a-form-item>
-            <a-form-item v-if="isWs(modal.form.transport)" :label='{{ i18n "pages.tunnels.path" }}'>
+            <a-form-item v-if="isWs(modal.form.transport)" label='{{ i18n "pages.tunnels.path" }}'>
               <a-input v-model.trim="modal.form.path" placeholder="/vpnui-tunnel"></a-input>
             </a-form-item>
-            <a-form-item :label='{{ i18n "pages.tunnels.token" }}'>
+            <a-form-item label='{{ i18n "pages.tunnels.token" }}'>
               <a-input-password v-model.trim="modal.form.token"
                 :placeholder="modal.isEdit && modal.original.hasToken ? '{{ i18n "pages.tunnels.editSecretHint" }}' : ''"></a-input-password>
             </a-form-item>
-            <a-form-item v-if="isTls(modal.form.transport)" :label='{{ i18n "pages.tunnels.fingerprint" }}'>
+            <a-form-item v-if="isTls(modal.form.transport)" label='{{ i18n "pages.tunnels.fingerprint" }}'>
               <a-input v-model.trim="modal.form.fingerprint"
                 :placeholder="modal.isEdit && modal.original.fingerprint ? '{{ i18n "pages.tunnels.editSecretHint" }}' : 'SHA-256'"></a-input>
               <div style="font-size: 12px; color: #8c8c8c">{{ i18n "pages.tunnels.fingerprintHint" }}</div>
             </a-form-item>
           </template>
 
-          <a-form-item :label='{{ i18n "pages.tunnels.poolSize" }}'>
+          <a-form-item label='{{ i18n "pages.tunnels.poolSize" }}'>
             <a-input-number v-model="modal.form.poolSize" :min="1" :max="64" style="width: 100%"></a-input-number>
             <div style="font-size: 12px; color: #8c8c8c">{{ i18n "pages.tunnels.poolHint" }}</div>
           </a-form-item>
-          <a-form-item :label='{{ i18n "pages.tunnels.enabled" }}'>
+          <a-form-item label='{{ i18n "pages.tunnels.enabled" }}'>
             <a-switch v-model="modal.form.enabled"></a-switch>
             <span style="margin-left: 8px; font-size: 12px; color: #8c8c8c">{{ i18n "pages.tunnels.enabledHint" }}</span>
           </a-form-item>
@@ -218,24 +218,24 @@
               :message="setupModal.data.role === 'server' ? '{{ i18n "pages.tunnels.serverSetupHint" }}' : '{{ i18n "pages.tunnels.clientSetupHint" }}'"
               :style="{ marginBottom: '12px' }"></a-alert>
             <a-form :colon="false" :label-col="{ md: { span: 5 } }" :wrapper-col="{ md: { span: 19 } }">
-              <a-form-item :label='{{ i18n "pages.tunnels.setupLink" }}'>
+              <a-form-item label='{{ i18n "pages.tunnels.setupLink" }}'>
                 <a-textarea :value="setupModal.data.link" :rows="3" readonly style="font-family: monospace; font-size: 12px"></a-textarea>
                 <a-button icon="copy" style="margin-top: 6px" @click="copyText(setupModal.data.link)">{{ i18n "pages.tunnels.copyLink" }}</a-button>
               </a-form-item>
-              <a-form-item :label='{{ i18n "pages.tunnels.token" }}'>
+              <a-form-item label='{{ i18n "pages.tunnels.token" }}'>
                 <div style="display: flex; gap: 8px; flex-wrap: wrap">
                   <a-input :value="setupModal.data.token" readonly style="flex: 1 1 320px; font-family: monospace; font-size: 12px"></a-input>
                   <a-button icon="copy" @click="copyText(setupModal.data.token)">{{ i18n "pages.tunnels.copyToken" }}</a-button>
                 </div>
                 <div style="font-size: 12px; color: #8c8c8c; margin-top: 4px">{{ i18n "pages.tunnels.tokenSecretHint" }}</div>
               </a-form-item>
-              <a-form-item v-if="setupModal.data.fingerprint" :label='{{ i18n "pages.tunnels.fingerprint" }}'>
+              <a-form-item v-if="setupModal.data.fingerprint" label='{{ i18n "pages.tunnels.fingerprint" }}'>
                 <a-input :value="setupModal.data.fingerprint" readonly style="font-family: monospace; font-size: 12px"></a-input>
               </a-form-item>
-              <a-form-item v-if="setupModal.data.mappings && setupModal.data.mappings.length" :label='{{ i18n "pages.tunnels.mappings" }}'>
+              <a-form-item v-if="setupModal.data.mappings && setupModal.data.mappings.length" label='{{ i18n "pages.tunnels.mappings" }}'>
                 <div style="font-family: monospace; font-size: 12px; white-space: pre-line">[[ setupModal.data.mappings.join('\n') ]]</div>
               </a-form-item>
-              <a-form-item :label='{{ i18n "pages.tunnels.guideTitle" }}'>
+              <a-form-item label='{{ i18n "pages.tunnels.guideTitle" }}'>
                 <div style="font-size: 12px; color: #8c8c8c; line-height: 1.8">
                   {{ i18n "pages.tunnels.guideSteps" }}
                 </div>
@@ -248,9 +248,9 @@
 
       <!-- Import setup link -->
       <a-modal :visible="importModal.visible" :title="importModal.title" :confirm-loading="importModal.loading"
-        width="680px" :ok-text='{{ i18n "pages.tunnels.importLinkBtn" }}' :cancel-text='{{ i18n "cancel" }}'
+        width="680px" ok-text='{{ i18n "pages.tunnels.importLinkBtn" }}' cancel-text='{{ i18n "cancel" }}'
         :class="themeSwitcher.currentTheme" @ok="parseAndPrefill" @cancel="importModal.visible = false">
-        <a-alert type="info" show-icon :message='{{ i18n "pages.tunnels.importLinkDesc" }}' :style="{ marginBottom: '12px' }"></a-alert>
+        <a-alert type="info" show-icon message='{{ i18n "pages.tunnels.importLinkDesc" }}' :style="{ marginBottom: '12px' }"></a-alert>
         <a-textarea v-model.trim="importModal.link" :rows="4" placeholder="vpnui-tunnel://setup?d=..."
           style="font-family: monospace; font-size: 12px"></a-textarea>
       </a-modal>

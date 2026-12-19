@@ -18,7 +18,7 @@
                   </a-button>
                 </div>
                 <a-alert v-if="keyPanelVisible" type="info" show-icon :style="{ marginTop: '12px' }"
-                  :message='{{ i18n "pages.nodes.nodeKeyDesc" }}'>
+                  message='{{ i18n "pages.nodes.nodeKeyDesc" }}'>
                   <template slot="description">
                     <div :style="{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginTop: '8px' }">
                       <a-input readonly :value="nodeKey" :style="{ flex: '1 1 320px', minWidth: '240px' }" />
@@ -118,13 +118,13 @@
 
       <!-- Add / edit node -->
       <a-modal :visible="modal.visible" :title="modal.title" :confirm-loading="modal.loading"
-        :mask-closable="false" :ok-text="modal.okText" :cancel-text='{{ i18n "cancel" }}'
+        :mask-closable="false" :ok-text="modal.okText" cancel-text='{{ i18n "cancel" }}'
         :class="themeSwitcher.currentTheme" @ok="submitNode" @cancel="modal.visible = false">
         <a-form :colon="false" :label-col="{ md: { span: 8 } }" :wrapper-col="{ md: { span: 14 } }">
-          <a-form-item :label='{{ i18n "pages.nodes.name" }}'>
-            <a-input v-model.trim="modal.form.name" :placeholder='{{ i18n "pages.nodes.name" }}'></a-input>
+          <a-form-item label='{{ i18n "pages.nodes.name" }}'>
+            <a-input v-model.trim="modal.form.name" placeholder='{{ i18n "pages.nodes.name" }}'></a-input>
           </a-form-item>
-          <a-form-item :label='{{ i18n "pages.nodes.method" }}'>
+          <a-form-item label='{{ i18n "pages.nodes.method" }}'>
             <a-radio-group v-model="modal.form.method" button-style="solid" @change="onMethodChange">
               <a-radio-button value="api">{{ i18n "pages.nodes.methodApi" }}</a-radio-button>
               <a-radio-button value="ssh">{{ i18n "pages.nodes.methodSsh" }}</a-radio-button>
@@ -133,44 +133,44 @@
               [[ modal.form.method === 'ssh' ? '{{ i18n "pages.nodes.methodDescSsh" }}' : '{{ i18n "pages.nodes.methodDescApi" }}' ]]
             </div>
           </a-form-item>
-          <a-form-item :label='{{ i18n "pages.nodes.address" }}'>
+          <a-form-item label='{{ i18n "pages.nodes.address" }}'>
             <a-input v-model.trim="modal.form.address" placeholder="1.2.3.4 or panel.example.com"></a-input>
           </a-form-item>
-          <a-form-item :label='{{ i18n "pages.nodes.port" }}'>
+          <a-form-item label='{{ i18n "pages.nodes.port" }}'>
             <a-input-number v-model="modal.form.port" :min="1" :max="65535" style="width: 100%"></a-input-number>
           </a-form-item>
 
           <template v-if="modal.form.method === 'api'">
-            <a-form-item :label='{{ i18n "pages.nodes.useTls" }}'>
+            <a-form-item label='{{ i18n "pages.nodes.useTls" }}'>
               <a-switch v-model="modal.form.useTls"></a-switch>
             </a-form-item>
-            <a-form-item :label='{{ i18n "pages.nodes.basePath" }}'>
+            <a-form-item label='{{ i18n "pages.nodes.basePath" }}'>
               <a-input v-model.trim="modal.form.basePath" placeholder="/"></a-input>
             </a-form-item>
-            <a-form-item :label='{{ i18n "pages.nodes.apiKey" }}'>
+            <a-form-item label='{{ i18n "pages.nodes.apiKey" }}'>
               <a-input-password v-model.trim="modal.form.apiKey"
                 :placeholder="modal.isEdit && modal.original.hasApiKey ? '{{ i18n "pages.nodes.editSecretHint" }}' : ''"></a-input-password>
             </a-form-item>
           </template>
 
           <template v-else>
-            <a-form-item :label='{{ i18n "pages.nodes.sshUser" }}'>
+            <a-form-item label='{{ i18n "pages.nodes.sshUser" }}'>
               <a-input v-model.trim="modal.form.sshUser" placeholder="root"></a-input>
             </a-form-item>
-            <a-form-item :label='{{ i18n "pages.nodes.sshPassword" }}'>
+            <a-form-item label='{{ i18n "pages.nodes.sshPassword" }}'>
               <a-input-password v-model="modal.form.sshPassword"
                 :placeholder="modal.isEdit && modal.original.hasSshPassword ? '{{ i18n "pages.nodes.editSecretHint" }}' : ''"></a-input-password>
             </a-form-item>
-            <a-form-item :label='{{ i18n "pages.nodes.sshKey" }}'>
+            <a-form-item label='{{ i18n "pages.nodes.sshKey" }}'>
               <a-textarea v-model="modal.form.sshKey" :rows="3"
                 :placeholder="modal.isEdit && modal.original.hasSshKey ? '{{ i18n "pages.nodes.editSecretHint" }}' : '-----BEGIN OPENSSH PRIVATE KEY-----'"></a-textarea>
             </a-form-item>
           </template>
 
-          <a-form-item :label='{{ i18n "pages.nodes.remark" }}'>
+          <a-form-item label='{{ i18n "pages.nodes.remark" }}'>
             <a-input v-model.trim="modal.form.remark"></a-input>
           </a-form-item>
-          <a-form-item :label='{{ i18n "enabled" }}'>
+          <a-form-item label='{{ i18n "enabled" }}'>
             <a-switch v-model="modal.form.enable"></a-switch>
           </a-form-item>
         </a-form>
@@ -182,45 +182,45 @@
         <a-alert v-if="details.error" type="error" show-icon :message="details.error" :style="{ marginBottom: '12px' }"></a-alert>
         <template v-if="details.status">
           <a-descriptions size="small" bordered :column="isMobile ? 1 : 2">
-            <a-descriptions-item :label='{{ i18n "pages.nodes.status" }}'>
+            <a-descriptions-item label='{{ i18n "pages.nodes.status" }}'>
               <a-badge :status="details.status.online ? 'success' : 'error'"
                 :text="details.status.online ? '{{ i18n "pages.nodes.online" }}' : '{{ i18n "pages.nodes.offline" }}'" />
               <span v-if="details.status.latencyMs" style="margin-left: 8px">[[ fmtMs(details.status.latencyMs) ]]</span>
             </a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.hostname" }}'>[[ details.status.hostname || '—' ]]</a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.os" }}'>[[ details.status.os || '—' ]]</a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.kernel" }}'>[[ details.status.kernel || '—' ]]</a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.cpu" }}'>
+            <a-descriptions-item label='{{ i18n "pages.nodes.hostname" }}'>[[ details.status.hostname || '—' ]]</a-descriptions-item>
+            <a-descriptions-item label='{{ i18n "pages.nodes.os" }}'>[[ details.status.os || '—' ]]</a-descriptions-item>
+            <a-descriptions-item label='{{ i18n "pages.nodes.kernel" }}'>[[ details.status.kernel || '—' ]]</a-descriptions-item>
+            <a-descriptions-item label='{{ i18n "pages.nodes.cpu" }}'>
               [[ details.status.cpuModel || '—' ]] <span v-if="details.status.cpuCores">([[ details.status.cpuCores ]] cores, [[ fmtPct(details.status.cpuPercent) ]])</span>
             </a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.memory" }}'>
+            <a-descriptions-item label='{{ i18n "pages.nodes.memory" }}'>
               [[ fmtBytes(details.status.memUsed) ]] / [[ fmtBytes(details.status.memTotal) ]]
             </a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.disk" }}'>
+            <a-descriptions-item label='{{ i18n "pages.nodes.disk" }}'>
               [[ fmtBytes(details.status.diskUsed) ]] / [[ fmtBytes(details.status.diskTotal) ]]
             </a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.uptime" }}'>[[ fmtUptime(details.status.uptime) ]]</a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.panelVersion" }}'>[[ details.status.panelVersion || '—' ]]</a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.xrayState" }}'>
+            <a-descriptions-item label='{{ i18n "pages.nodes.uptime" }}'>[[ fmtUptime(details.status.uptime) ]]</a-descriptions-item>
+            <a-descriptions-item label='{{ i18n "pages.nodes.panelVersion" }}'>[[ details.status.panelVersion || '—' ]]</a-descriptions-item>
+            <a-descriptions-item label='{{ i18n "pages.nodes.xrayState" }}'>
               <a-tag :color="details.status.xrayState === 'running' ? 'green' : 'red'">[[ details.status.xrayState || '—' ]]</a-tag>
               <span v-if="details.status.xrayVersion">[[ details.status.xrayVersion ]]</span>
             </a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.inbounds" }}'>[[ details.status.inbounds ]]</a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.latency" }}'>[[ fmtMs(details.status.latencyMs) ]]</a-descriptions-item>
+            <a-descriptions-item label='{{ i18n "pages.nodes.inbounds" }}'>[[ details.status.inbounds ]]</a-descriptions-item>
+            <a-descriptions-item label='{{ i18n "pages.nodes.latency" }}'>[[ fmtMs(details.status.latencyMs) ]]</a-descriptions-item>
           </a-descriptions>
         </template>
 
         <template v-if="details.ping">
           <a-divider orientation="left" style="margin: 14px 0 8px">{{ i18n "pages.nodes.pingResult" }}</a-divider>
           <a-descriptions size="small" bordered :column="isMobile ? 1 : 2">
-            <a-descriptions-item :label='{{ i18n "pages.nodes.sent" }}'>[[ details.ping.sent ]]</a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.received" }}'>[[ details.ping.received ]]</a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.loss" }}'>[[ fmtPct(details.ping.lossPercent) ]]</a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.jitter" }}'>[[ fmtMs(details.ping.jitterMs) ]]</a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.min" }}'>[[ fmtMs(details.ping.minMs) ]]</a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.avg" }}'>[[ fmtMs(details.ping.avgMs) ]]</a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.max" }}'>[[ fmtMs(details.ping.maxMs) ]]</a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.samples" }}'>
+            <a-descriptions-item label='{{ i18n "pages.nodes.sent" }}'>[[ details.ping.sent ]]</a-descriptions-item>
+            <a-descriptions-item label='{{ i18n "pages.nodes.received" }}'>[[ details.ping.received ]]</a-descriptions-item>
+            <a-descriptions-item label='{{ i18n "pages.nodes.loss" }}'>[[ fmtPct(details.ping.lossPercent) ]]</a-descriptions-item>
+            <a-descriptions-item label='{{ i18n "pages.nodes.jitter" }}'>[[ fmtMs(details.ping.jitterMs) ]]</a-descriptions-item>
+            <a-descriptions-item label='{{ i18n "pages.nodes.min" }}'>[[ fmtMs(details.ping.minMs) ]]</a-descriptions-item>
+            <a-descriptions-item label='{{ i18n "pages.nodes.avg" }}'>[[ fmtMs(details.ping.avgMs) ]]</a-descriptions-item>
+            <a-descriptions-item label='{{ i18n "pages.nodes.max" }}'>[[ fmtMs(details.ping.maxMs) ]]</a-descriptions-item>
+            <a-descriptions-item label='{{ i18n "pages.nodes.samples" }}'>
               [[ (details.ping.samples || []).map(s => s.toFixed(1)).join(', ') ]]
             </a-descriptions-item>
           </a-descriptions>
@@ -229,21 +229,21 @@
         <template v-if="details.speed">
           <a-divider orientation="left" style="margin: 14px 0 8px">{{ i18n "pages.nodes.speedResult" }}</a-divider>
           <a-descriptions size="small" bordered :column="isMobile ? 1 : 2">
-            <a-descriptions-item :label='{{ i18n "pages.nodes.upload" }}'>[[ fmtMbps(details.speed.uploadMbps) ]]</a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.download" }}'>[[ fmtMbps(details.speed.downloadMbps) ]]</a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.uploadTime" }}'>[[ (details.speed.uploadSeconds || 0).toFixed(2) ]] s</a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.downloadTime" }}'>[[ (details.speed.downloadSeconds || 0).toFixed(2) ]] s</a-descriptions-item>
-            <a-descriptions-item :label='{{ i18n "pages.nodes.transferred" }}'>[[ fmtBytes(details.speed.bytes) ]]</a-descriptions-item>
+            <a-descriptions-item label='{{ i18n "pages.nodes.upload" }}'>[[ fmtMbps(details.speed.uploadMbps) ]]</a-descriptions-item>
+            <a-descriptions-item label='{{ i18n "pages.nodes.download" }}'>[[ fmtMbps(details.speed.downloadMbps) ]]</a-descriptions-item>
+            <a-descriptions-item label='{{ i18n "pages.nodes.uploadTime" }}'>[[ (details.speed.uploadSeconds || 0).toFixed(2) ]] s</a-descriptions-item>
+            <a-descriptions-item label='{{ i18n "pages.nodes.downloadTime" }}'>[[ (details.speed.downloadSeconds || 0).toFixed(2) ]] s</a-descriptions-item>
+            <a-descriptions-item label='{{ i18n "pages.nodes.transferred" }}'>[[ fmtBytes(details.speed.bytes) ]]</a-descriptions-item>
           </a-descriptions>
         </template>
       </a-modal>
 
       <!-- Speed test size picker -->
       <a-modal :visible="speedModal.visible" :title="speedModal.title" :confirm-loading="speedModal.loading"
-        :ok-text='{{ i18n "pages.nodes.speed" }}' :cancel-text='{{ i18n "cancel" }}'
+        ok-text='{{ i18n "pages.nodes.speed" }}' cancel-text='{{ i18n "cancel" }}'
         :class="themeSwitcher.currentTheme" @ok="runSpeed" @cancel="speedModal.visible = false">
         <a-form :colon="false" :label-col="{ md: { span: 8 } }" :wrapper-col="{ md: { span: 14 } }">
-          <a-form-item :label='{{ i18n "pages.nodes.speedSize" }}'>
+          <a-form-item label='{{ i18n "pages.nodes.speedSize" }}'>
             <a-select v-model="speedModal.size">
               <a-select-option value="1MB">1 MiB</a-select-option>
               <a-select-option value="4MB">4 MiB</a-select-option>
@@ -262,7 +262,7 @@
       <!-- Inbound sync -->
       <a-modal :visible="syncModal.visible" :title="syncModal.title" width="720px" :footer="null"
         :class="themeSwitcher.currentTheme" @cancel="syncModal.visible = false">
-        <a-alert type="info" show-icon :message='{{ i18n "pages.nodes.syncHint" }}' :style="{ marginBottom: '12px' }"></a-alert>
+        <a-alert type="info" show-icon message='{{ i18n "pages.nodes.syncHint" }}' :style="{ marginBottom: '12px' }"></a-alert>
         <div :style="{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }">
           <a-button type="primary" icon="cloud-upload" :loading="syncModal.pushing" @click="pushInbounds">
             {{ i18n "pages.nodes.syncPush" }}
@@ -274,7 +274,7 @@
         </div>
         <a-divider orientation="left" style="margin: 8px 0">{{ i18n "pages.nodes.selectInbounds" }}</a-divider>
         <a-alert v-if="!syncModal.localInbounds.length" type="warning" show-icon
-          :message='{{ i18n "pages.nodes.syncAllHint" }}'></a-alert>
+          message='{{ i18n "pages.nodes.syncAllHint" }}'></a-alert>
         <template v-else>
           <div style="font-size: 12px; color: #8c8c8c; margin-bottom: 6px">{{ i18n "pages.nodes.syncAllHint" }}</div>
           <a-checkbox-group v-model="syncModal.selected" :style="{ width: '100%', maxHeight: '200px', overflowY: 'auto' }">
