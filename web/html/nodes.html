@@ -1,0 +1,621 @@
+{{ template "page/head_start" .}}
+{{ template "page/head_end" .}}
+
+{{ template "page/body_start" .}}
+{{template "page/shell_start" . }}
+      <a-spin :spinning="spinning" :delay="300" tip='{{ i18n "loading"}}' size="large">
+        <transition name="list" appear>
+          <a-row :gutter="[16, 16]" :style="{ margin: 0 }">
+            <a-col :span="24">
+              <a-card hoverable :style="{ marginBottom: '16px' }">
+                <div :style="{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }">
+                  <a-button type="primary" icon="plus" @click="openAdd()">
+                    {{ i18n "pages.nodes.add" }}
+                  </a-button>
+                  <a-button icon="reload" @click="loadNodes(true)"></a-button>
+                  <a-button icon="key" @click="keyPanelVisible = !keyPanelVisible">
+                    {{ i18n "pages.nodes.nodeKey" }}
+                  </a-button>
+                </div>
+                <a-alert v-if="keyPanelVisible" type="info" show-icon :style="{ marginTop: '12px' }"
+                  :message='{{ i18n "pages.nodes.nodeKeyDesc" }}'>
+                  <template slot="description">
+                    <div :style="{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginTop: '8px' }">
+                      <a-input readonly :value="nodeKey" :style="{ flex: '1 1 320px', minWidth: '240px' }" />
+                      <a-button icon="copy" @click="copyText(nodeKey)">{{ i18n "pages.nodes.copy" }}</a-button>
+                      <a-button icon="safety" @click="rotateKey">{{ i18n "pages.nodes.rotateKey" }}</a-button>
+                    </div>
+                  </template>
+                </a-alert>
+              </a-card>
+
+              <a-card hoverable :bodyStyle="{ padding: 0 }">
+                <a-table :columns="columns" :row-key="r => r.id" :data-source="nodes"
+                  :scroll="isMobile ? {} : { x: 900 }" :pagination="false" bordered
+                  :locale='{ emptyText: `{{ i18n "pages.nodes.noNodes" }}` }'>
+
+                  <template slot="name" slot-scope="text, node">
+                    <div>
+                      <span :style="{ fontWeight: 500 }">[[ node.name ]]</span>
+                      <a-tag :color="node.method === 'ssh' ? 'geekblue' : 'purple'" :style="{ marginLeft: '6px' }">
+                        [[ node.method === 'ssh' ? '{{ i18n "pages.nodes.methodSsh" }}' : '{{ i18n "pages.nodes.methodApi" }}' ]]
+                      </a-tag>
+                    </div>
+                    <div v-if="node.remark" :style="{ color: '#8c8c8c', fontSize: '12px' }">[[ node.remark ]]</div>
+                  </template>
+
+                  <template slot="address" slot-scope="text, node">
+                    <span>[[ node.address ]]:[[ node.port ]]</span>
+                    <div style="font-size: 12px; color: #8c8c8c">[[ node.method === 'api' ? (node.useTls ? 'https' : 'http') + ' ' + node.basePath : 'ssh' ]]</div>
+                  </template>
+
+                  <template slot="status" slot-scope="text, node">
+                    <a-badge :status="statusBadge(node.lastStatus)" :text="statusText(node.lastStatus)" />
+                    <div v-if="node.lastCheckedAt" style="font-size: 12px; color: #8c8c8c">[[ timeAgo(node.lastCheckedAt) ]]</div>
+                  </template>
+
+                  <template slot="latency" slot-scope="text, node">
+                    <span v-if="node.lastStatus === 'online'">[[ fmtMs(node.lastLatencyMs) ]]</span>
+                    <span v-else style="color: #8c8c8c">—</span>
+                  </template>
+
+                  <template slot="enable" slot-scope="text, node">
+                    <a-tag :color="node.enable ? 'green' : 'default'">
+                      [[ node.enable ? '{{ i18n "enabled" }}' : '{{ i18n "disabled" }}' ]]
+                    </a-tag>
+                  </template>
+
+                  <template slot="action" slot-scope="text, node">
+                    <a-dropdown :trigger="['click']">
+                      <a-icon @click="e => e.preventDefault()" type="more"
+                        :style="{ fontSize: '16px', textDecoration: 'bold' }"></a-icon>
+                      <a-menu slot="overlay" :theme="themeSwitcher.currentTheme">
+                        <a-menu-item @click="testNode(node)">
+                          <a-icon type="dashboard"></a-icon>
+                          <span>{{ i18n "pages.nodes.test" }}</span>
+                        </a-menu-item>
+                        <a-menu-item @click="pingNode(node)">
+                          <a-icon type="aim"></a-icon>
+                          <span>{{ i18n "pages.nodes.ping" }}</span>
+                        </a-menu-item>
+                        <a-menu-item @click="openSpeed(node)">
+                          <a-icon type="thunderbolt"></a-icon>
+                          <span>{{ i18n "pages.nodes.speed" }}</span>
+                        </a-menu-item>
+                        <a-menu-divider></a-menu-divider>
+                        <a-menu-item @click="openSync(node)">
+                          <a-icon type="sync"></a-icon>
+                          <span>{{ i18n "pages.nodes.sync" }}</span>
+                        </a-menu-item>
+                        <a-menu-item @click="restartXray(node)">
+                          <a-icon type="reload"></a-icon>
+                          <span>{{ i18n "pages.nodes.restartXray" }}</span>
+                        </a-menu-item>
+                        <a-menu-item @click="restartPanel(node)">
+                          <a-icon type="poweroff"></a-icon>
+                          <span>{{ i18n "pages.nodes.restartPanel" }}</span>
+                        </a-menu-item>
+                        <a-menu-divider></a-menu-divider>
+                        <a-menu-item @click="openEdit(node)">
+                          <a-icon type="edit"></a-icon>
+                          <span>{{ i18n "edit" }}</span>
+                        </a-menu-item>
+                        <a-menu-item @click="delNode(node)">
+                          <span style="color: var(--error)">
+                            <a-icon type="delete"></a-icon>
+                            <span>{{ i18n "delete" }}</span>
+                          </span>
+                        </a-menu-item>
+                      </a-menu>
+                    </a-dropdown>
+                  </template>
+                </a-table>
+              </a-card>
+            </a-col>
+          </a-row>
+        </transition>
+      </a-spin>
+
+      <!-- Add / edit node -->
+      <a-modal :visible="modal.visible" :title="modal.title" :confirm-loading="modal.loading"
+        :mask-closable="false" :ok-text="modal.okText" :cancel-text='{{ i18n "cancel" }}'
+        :class="themeSwitcher.currentTheme" @ok="submitNode" @cancel="modal.visible = false">
+        <a-form :colon="false" :label-col="{ md: { span: 8 } }" :wrapper-col="{ md: { span: 14 } }">
+          <a-form-item :label='{{ i18n "pages.nodes.name" }}'>
+            <a-input v-model.trim="modal.form.name" :placeholder='{{ i18n "pages.nodes.name" }}'></a-input>
+          </a-form-item>
+          <a-form-item :label='{{ i18n "pages.nodes.method" }}'>
+            <a-radio-group v-model="modal.form.method" button-style="solid" @change="onMethodChange">
+              <a-radio-button value="api">{{ i18n "pages.nodes.methodApi" }}</a-radio-button>
+              <a-radio-button value="ssh">{{ i18n "pages.nodes.methodSsh" }}</a-radio-button>
+            </a-radio-group>
+            <div style="font-size: 12px; color: #8c8c8c; margin-top: 4px">
+              [[ modal.form.method === 'ssh' ? '{{ i18n "pages.nodes.methodDescSsh" }}' : '{{ i18n "pages.nodes.methodDescApi" }}' ]]
+            </div>
+          </a-form-item>
+          <a-form-item :label='{{ i18n "pages.nodes.address" }}'>
+            <a-input v-model.trim="modal.form.address" placeholder="1.2.3.4 or panel.example.com"></a-input>
+          </a-form-item>
+          <a-form-item :label='{{ i18n "pages.nodes.port" }}'>
+            <a-input-number v-model="modal.form.port" :min="1" :max="65535" style="width: 100%"></a-input-number>
+          </a-form-item>
+
+          <template v-if="modal.form.method === 'api'">
+            <a-form-item :label='{{ i18n "pages.nodes.useTls" }}'>
+              <a-switch v-model="modal.form.useTls"></a-switch>
+            </a-form-item>
+            <a-form-item :label='{{ i18n "pages.nodes.basePath" }}'>
+              <a-input v-model.trim="modal.form.basePath" placeholder="/"></a-input>
+            </a-form-item>
+            <a-form-item :label='{{ i18n "pages.nodes.apiKey" }}'>
+              <a-input-password v-model.trim="modal.form.apiKey"
+                :placeholder="modal.isEdit && modal.original.hasApiKey ? '{{ i18n "pages.nodes.editSecretHint" }}' : ''"></a-input-password>
+            </a-form-item>
+          </template>
+
+          <template v-else>
+            <a-form-item :label='{{ i18n "pages.nodes.sshUser" }}'>
+              <a-input v-model.trim="modal.form.sshUser" placeholder="root"></a-input>
+            </a-form-item>
+            <a-form-item :label='{{ i18n "pages.nodes.sshPassword" }}'>
+              <a-input-password v-model="modal.form.sshPassword"
+                :placeholder="modal.isEdit && modal.original.hasSshPassword ? '{{ i18n "pages.nodes.editSecretHint" }}' : ''"></a-input-password>
+            </a-form-item>
+            <a-form-item :label='{{ i18n "pages.nodes.sshKey" }}'>
+              <a-textarea v-model="modal.form.sshKey" :rows="3"
+                :placeholder="modal.isEdit && modal.original.hasSshKey ? '{{ i18n "pages.nodes.editSecretHint" }}' : '-----BEGIN OPENSSH PRIVATE KEY-----'"></a-textarea>
+            </a-form-item>
+          </template>
+
+          <a-form-item :label='{{ i18n "pages.nodes.remark" }}'>
+            <a-input v-model.trim="modal.form.remark"></a-input>
+          </a-form-item>
+          <a-form-item :label='{{ i18n "enabled" }}'>
+            <a-switch v-model="modal.form.enable"></a-switch>
+          </a-form-item>
+        </a-form>
+      </a-modal>
+
+      <!-- Node details: live specs, ping and speed results -->
+      <a-modal :visible="details.visible" :title="details.title" :footer="null" width="760px"
+        :class="themeSwitcher.currentTheme" @cancel="details.visible = false">
+        <a-alert v-if="details.error" type="error" show-icon :message="details.error" :style="{ marginBottom: '12px' }"></a-alert>
+        <template v-if="details.status">
+          <a-descriptions size="small" bordered :column="isMobile ? 1 : 2">
+            <a-descriptions-item :label='{{ i18n "pages.nodes.status" }}'>
+              <a-badge :status="details.status.online ? 'success' : 'error'"
+                :text="details.status.online ? '{{ i18n "pages.nodes.online" }}' : '{{ i18n "pages.nodes.offline" }}'" />
+              <span v-if="details.status.latencyMs" style="margin-left: 8px">[[ fmtMs(details.status.latencyMs) ]]</span>
+            </a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.hostname" }}'>[[ details.status.hostname || '—' ]]</a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.os" }}'>[[ details.status.os || '—' ]]</a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.kernel" }}'>[[ details.status.kernel || '—' ]]</a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.cpu" }}'>
+              [[ details.status.cpuModel || '—' ]] <span v-if="details.status.cpuCores">([[ details.status.cpuCores ]] cores, [[ fmtPct(details.status.cpuPercent) ]])</span>
+            </a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.memory" }}'>
+              [[ fmtBytes(details.status.memUsed) ]] / [[ fmtBytes(details.status.memTotal) ]]
+            </a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.disk" }}'>
+              [[ fmtBytes(details.status.diskUsed) ]] / [[ fmtBytes(details.status.diskTotal) ]]
+            </a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.uptime" }}'>[[ fmtUptime(details.status.uptime) ]]</a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.panelVersion" }}'>[[ details.status.panelVersion || '—' ]]</a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.xrayState" }}'>
+              <a-tag :color="details.status.xrayState === 'running' ? 'green' : 'red'">[[ details.status.xrayState || '—' ]]</a-tag>
+              <span v-if="details.status.xrayVersion">[[ details.status.xrayVersion ]]</span>
+            </a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.inbounds" }}'>[[ details.status.inbounds ]]</a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.latency" }}'>[[ fmtMs(details.status.latencyMs) ]]</a-descriptions-item>
+          </a-descriptions>
+        </template>
+
+        <template v-if="details.ping">
+          <a-divider orientation="left" style="margin: 14px 0 8px">{{ i18n "pages.nodes.pingResult" }}</a-divider>
+          <a-descriptions size="small" bordered :column="isMobile ? 1 : 2">
+            <a-descriptions-item :label='{{ i18n "pages.nodes.sent" }}'>[[ details.ping.sent ]]</a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.received" }}'>[[ details.ping.received ]]</a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.loss" }}'>[[ fmtPct(details.ping.lossPercent) ]]</a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.jitter" }}'>[[ fmtMs(details.ping.jitterMs) ]]</a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.min" }}'>[[ fmtMs(details.ping.minMs) ]]</a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.avg" }}'>[[ fmtMs(details.ping.avgMs) ]]</a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.max" }}'>[[ fmtMs(details.ping.maxMs) ]]</a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.samples" }}'>
+              [[ (details.ping.samples || []).map(s => s.toFixed(1)).join(', ') ]]
+            </a-descriptions-item>
+          </a-descriptions>
+        </template>
+
+        <template v-if="details.speed">
+          <a-divider orientation="left" style="margin: 14px 0 8px">{{ i18n "pages.nodes.speedResult" }}</a-divider>
+          <a-descriptions size="small" bordered :column="isMobile ? 1 : 2">
+            <a-descriptions-item :label='{{ i18n "pages.nodes.upload" }}'>[[ fmtMbps(details.speed.uploadMbps) ]]</a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.download" }}'>[[ fmtMbps(details.speed.downloadMbps) ]]</a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.uploadTime" }}'>[[ (details.speed.uploadSeconds || 0).toFixed(2) ]] s</a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.downloadTime" }}'>[[ (details.speed.downloadSeconds || 0).toFixed(2) ]] s</a-descriptions-item>
+            <a-descriptions-item :label='{{ i18n "pages.nodes.transferred" }}'>[[ fmtBytes(details.speed.bytes) ]]</a-descriptions-item>
+          </a-descriptions>
+        </template>
+      </a-modal>
+
+      <!-- Speed test size picker -->
+      <a-modal :visible="speedModal.visible" :title="speedModal.title" :confirm-loading="speedModal.loading"
+        :ok-text='{{ i18n "pages.nodes.speed" }}' :cancel-text='{{ i18n "cancel" }}'
+        :class="themeSwitcher.currentTheme" @ok="runSpeed" @cancel="speedModal.visible = false">
+        <a-form :colon="false" :label-col="{ md: { span: 8 } }" :wrapper-col="{ md: { span: 14 } }">
+          <a-form-item :label='{{ i18n "pages.nodes.speedSize" }}'>
+            <a-select v-model="speedModal.size">
+              <a-select-option value="1MB">1 MiB</a-select-option>
+              <a-select-option value="4MB">4 MiB</a-select-option>
+              <a-select-option value="8MB">8 MiB</a-select-option>
+              <a-select-option value="16MB">16 MiB</a-select-option>
+              <a-select-option value="32MB">32 MiB</a-select-option>
+              <a-select-option value="64MB">64 MiB</a-select-option>
+            </a-select>
+          </a-form-item>
+          <div style="font-size: 12px; color: #8c8c8c">
+            {{ i18n "pages.nodes.speedHint" }}
+          </div>
+        </a-form>
+      </a-modal>
+
+      <!-- Inbound sync -->
+      <a-modal :visible="syncModal.visible" :title="syncModal.title" width="720px" :footer="null"
+        :class="themeSwitcher.currentTheme" @cancel="syncModal.visible = false">
+        <a-alert type="info" show-icon :message='{{ i18n "pages.nodes.syncHint" }}' :style="{ marginBottom: '12px' }"></a-alert>
+        <div :style="{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }">
+          <a-button type="primary" icon="cloud-upload" :loading="syncModal.pushing" @click="pushInbounds">
+            {{ i18n "pages.nodes.syncPush" }}
+          </a-button>
+          <a-button icon="cloud-download" :loading="syncModal.pulling" @click="pullInbounds">
+            {{ i18n "pages.nodes.syncPull" }}
+          </a-button>
+          <a-button icon="reload" @click="loadSyncInfo"></a-button>
+        </div>
+        <a-divider orientation="left" style="margin: 8px 0">{{ i18n "pages.nodes.selectInbounds" }}</a-divider>
+        <a-alert v-if="!syncModal.localInbounds.length" type="warning" show-icon
+          :message='{{ i18n "pages.nodes.syncAllHint" }}'></a-alert>
+        <template v-else>
+          <div style="font-size: 12px; color: #8c8c8c; margin-bottom: 6px">{{ i18n "pages.nodes.syncAllHint" }}</div>
+          <a-checkbox-group v-model="syncModal.selected" :style="{ width: '100%', maxHeight: '200px', overflowY: 'auto' }">
+            <a-row>
+              <a-col :span="24" v-for="ib in syncModal.localInbounds" :key="ib.id" style="margin-bottom: 4px">
+                <a-checkbox :value="String(ib.id)">
+                  [[ ib.remark || ('#' + ib.id) ]]
+                  <a-tag style="margin-left: 4px">[[ ib.protocol ]]</a-tag>
+                  <span style="color: #8c8c8c">:[[ ib.port ]]</span>
+                </a-checkbox>
+              </a-col>
+            </a-row>
+          </a-checkbox-group>
+        </template>
+        <a-divider orientation="left" style="margin: 12px 0 8px">{{ i18n "pages.nodes.nodeInbounds" }}</a-divider>
+        <a-spin :spinning="syncModal.loadingRemote">
+          <a-alert v-if="syncModal.remoteError" type="error" show-icon :message="syncModal.remoteError"></a-alert>
+          <a-list v-else size="small" :data-source="syncModal.remoteInbounds"
+            :locale='{ emptyText: `{{ i18n "pages.nodes.noInbounds" }}` }'>
+            <a-list-item slot="renderItem" slot-scope="ib">
+              <span>[[ ib.remark || ('#' + ib.id) ]]</span>
+              <span>
+                <a-tag>[[ ib.protocol ]]</a-tag>
+                <span style="color: #8c8c8c">:[[ ib.port ]]</span>
+              </span>
+            </a-list-item>
+          </a-list>
+        </a-spin>
+      </a-modal>
+{{template "page/shell_end" . }}
+
+{{template "page/body_scripts" .}}
+{{template "component/aSidebar" .}}
+{{template "component/aThemeSwitch" .}}
+
+<script>
+  const columns = [
+    { title: '{{ i18n "pages.nodes.name" }}', key: 'name', align: 'left', scopedSlots: { customRender: 'name' } },
+    { title: '{{ i18n "pages.nodes.address" }}', key: 'address', align: 'center', scopedSlots: { customRender: 'address' } },
+    { title: '{{ i18n "pages.nodes.status" }}', key: 'status', align: 'center', width: 150, scopedSlots: { customRender: 'status' } },
+    { title: '{{ i18n "pages.nodes.latency" }}', key: 'latency', align: 'center', width: 110, scopedSlots: { customRender: 'latency' } },
+    { title: '{{ i18n "status" }}', key: 'enable', align: 'center', width: 90, scopedSlots: { customRender: 'enable' } },
+    { title: '', align: 'center', width: 40, scopedSlots: { customRender: 'action' } },
+  ];
+
+  function emptyNodeForm() {
+    return {
+      id: 0, name: '', method: 'api', address: '', port: 2083, useTls: false, basePath: '/',
+      apiKey: '', sshUser: 'root', sshPassword: '', sshKey: '', remark: '', enable: true,
+    };
+  }
+
+  const app = new Vue({
+    delimiters: ['[[', ']]'],
+    mixins: [MediaQueryMixin],
+    el: '#app',
+    data: {
+      themeSwitcher,
+      pageTitle: '{{ i18n "pages.nodes.title" }}',
+      pageClass: '',
+      spinning: false,
+      nodes: [],
+      columns,
+      nodeKey: '',
+      keyPanelVisible: false,
+      modal: {
+        visible: false, loading: false, isEdit: false,
+        title: '{{ i18n "pages.nodes.add" }}', okText: '{{ i18n "sure" }}',
+        original: {}, form: emptyNodeForm(),
+      },
+      details: { visible: false, title: '', status: null, ping: null, speed: null, error: '' },
+      speedModal: { visible: false, loading: false, title: '', node: null, size: '8MB' },
+      syncModal: {
+        visible: false, title: '', node: null, loadingRemote: false, pushing: false, pulling: false,
+        localInbounds: [], remoteInbounds: [], remoteError: '', selected: [],
+      },
+    },
+    methods: {
+      async loadNodes(showSpin) {
+        if (showSpin) this.spinning = true;
+        const msg = await HttpUtil.get('/panel/api/nodes/list');
+        this.spinning = false;
+        if (!msg || !msg.success) return;
+        this.nodes = msg.obj || [];
+      },
+      async loadKey() {
+        const msg = await HttpUtil.get('/panel/api/nodes/key');
+        if (msg && msg.success && msg.obj) this.nodeKey = msg.obj.key || '';
+      },
+      async rotateKey() {
+        const self = this;
+        this.$confirm({
+          title: '{{ i18n "pages.nodes.rotateKey" }}',
+          content: '{{ i18n "pages.nodes.rotateKeyConfirm" }}',
+          class: themeSwitcher.currentTheme,
+          okText: '{{ i18n "confirm" }}',
+          cancelText: '{{ i18n "cancel" }}',
+          onOk: async () => {
+            const msg = await HttpUtil.post('/panel/api/nodes/key/rotate');
+            if (msg && msg.success && msg.obj) self.nodeKey = msg.obj.key || '';
+          },
+        });
+      },
+      openAdd() {
+        this.modal.form = emptyNodeForm();
+        this.modal.original = {};
+        this.modal.isEdit = false;
+        this.modal.title = '{{ i18n "pages.nodes.add" }}';
+        this.modal.visible = true;
+      },
+      openEdit(node) {
+        const form = Object.assign(emptyNodeForm(), {
+          id: node.id, name: node.name, method: node.method, address: node.address, port: node.port,
+          useTls: !!node.useTls, basePath: node.basePath || '/', apiKey: '',
+          sshUser: node.sshUser || '', sshPassword: '', sshKey: '',
+          remark: node.remark || '', enable: !!node.enable,
+        });
+        this.modal.form = form;
+        this.modal.original = Object.assign({}, node);
+        this.modal.isEdit = true;
+        this.modal.title = '{{ i18n "pages.nodes.edit" }}';
+        this.modal.visible = true;
+      },
+      onMethodChange() {
+        const f = this.modal.form;
+        if (f.method === 'ssh') {
+          if (f.port === 2083) f.port = 22;
+        } else {
+          if (f.port === 22) f.port = 2083;
+        }
+      },
+      async submitNode() {
+        const f = this.modal.form;
+        if (!f.address) {
+          this.$message.error('{{ i18n "pages.nodes.address" }}');
+          return;
+        }
+        this.modal.loading = true;
+        const payload = Object.assign({}, f, {
+          port: f.port || (f.method === 'ssh' ? 22 : 2083),
+          useTls: f.useTls ? 'true' : 'false',
+          enable: f.enable ? 'true' : 'false',
+        });
+        delete payload.id;
+        const url = this.modal.isEdit ? ('/panel/api/nodes/update/' + f.id) : '/panel/api/nodes/add';
+        const msg = await HttpUtil.post(url, payload);
+        this.modal.loading = false;
+        if (msg && msg.success) {
+          this.modal.visible = false;
+          await this.loadNodes();
+        }
+      },
+      delNode(node) {
+        this.$confirm({
+          title: '{{ i18n "pages.nodes.del" }}' + ': ' + node.name,
+          content: '{{ i18n "pages.nodes.delConfirm" }}',
+          class: themeSwitcher.currentTheme,
+          okText: '{{ i18n "delete" }}',
+          cancelText: '{{ i18n "cancel" }}',
+          onOk: async () => {
+            const msg = await HttpUtil.post('/panel/api/nodes/del/' + node.id);
+            if (msg && msg.success) await this.loadNodes();
+          },
+        });
+      },
+      async testNode(node) {
+        this.details = { visible: true, title: node.name, status: null, ping: null, speed: null, error: '' };
+        this.spinning = true;
+        const msg = await HttpUtil.post('/panel/api/nodes/test/' + node.id);
+        this.spinning = false;
+        if (msg && msg.success && msg.obj) {
+          this.details.status = msg.obj;
+          this.details.error = msg.obj.error || '';
+          if (!msg.msg) this.$message[msg.obj.online ? 'success' : 'error'](
+            node.name + ': ' + (msg.obj.online ? '{{ i18n "pages.nodes.testDone" }}' : (msg.obj.error || '{{ i18n "pages.nodes.offline" }}')));
+          await this.loadNodes();
+        }
+      },
+      async pingNode(node) {
+        this.details = { visible: true, title: node.name, status: null, ping: null, speed: null, error: '' };
+        this.spinning = true;
+        const msg = await HttpUtil.post('/panel/api/nodes/ping/' + node.id + '?count=10');
+        this.spinning = false;
+        if (msg && msg.success && msg.obj) {
+          this.details.ping = msg.obj;
+          this.$message.success(node.name + ': {{ i18n "pages.nodes.pingDone" }}');
+          await this.loadNodes();
+        }
+      },
+      openSpeed(node) {
+        this.speedModal.node = node;
+        this.speedModal.title = '{{ i18n "pages.nodes.speed" }}' + ' — ' + node.name;
+        this.speedModal.visible = true;
+      },
+      async runSpeed() {
+        const node = this.speedModal.node;
+        if (!node) return;
+        this.speedModal.loading = true;
+        const msg = await HttpUtil.post('/panel/api/nodes/speed/' + node.id + '?size=' + this.speedModal.size);
+        this.speedModal.loading = false;
+        if (msg && msg.success && msg.obj) {
+          this.speedModal.visible = false;
+          this.details = { visible: true, title: node.name, status: null, ping: null, speed: msg.obj, error: '' };
+        }
+      },
+      restartXray(node) {
+        this.$confirm({
+          title: '{{ i18n "pages.nodes.restartXray" }}' + ': ' + node.name,
+          content: '{{ i18n "pages.nodes.restartXrayConfirm" }}',
+          class: themeSwitcher.currentTheme,
+          okText: '{{ i18n "confirm" }}',
+          cancelText: '{{ i18n "cancel" }}',
+          onOk: async () => {
+            const msg = await HttpUtil.post('/panel/api/nodes/restart/xray/' + node.id);
+            if (msg && msg.success) this.$message.success('{{ i18n "pages.nodes.restartXrayDone" }}');
+          },
+        });
+      },
+      restartPanel(node) {
+        this.$confirm({
+          title: '{{ i18n "pages.nodes.restartPanel" }}' + ': ' + node.name,
+          content: '{{ i18n "pages.nodes.restartPanelConfirm" }}',
+          class: themeSwitcher.currentTheme,
+          okText: '{{ i18n "confirm" }}',
+          cancelText: '{{ i18n "cancel" }}',
+          onOk: async () => {
+            const msg = await HttpUtil.post('/panel/api/nodes/restart/panel/' + node.id);
+            if (msg && msg.success) this.$message.success('{{ i18n "pages.nodes.restartPanelDone" }}');
+          },
+        });
+      },
+      async openSync(node) {
+        this.syncModal = {
+          visible: true, title: '{{ i18n "pages.nodes.sync" }}' + ' — ' + node.name, node,
+          loadingRemote: true, pushing: false, pulling: false,
+          localInbounds: [], remoteInbounds: [], remoteError: '', selected: [],
+        };
+        await this.loadSyncInfo();
+      },
+      async loadSyncInfo() {
+        const sm = this.syncModal;
+        if (!sm.node) return;
+        sm.loadingRemote = true;
+        const localMsg = await HttpUtil.get('/panel/api/nodes/inbounds/local');
+        if (localMsg && localMsg.success) sm.localInbounds = localMsg.obj || [];
+        const remoteMsg = await HttpUtil.get('/panel/api/nodes/inbounds/' + sm.node.id);
+        sm.loadingRemote = false;
+        if (remoteMsg && remoteMsg.success) {
+          sm.remoteInbounds = remoteMsg.obj || [];
+          sm.remoteError = '';
+        } else {
+          sm.remoteError = (remoteMsg && remoteMsg.msg) || '{{ i18n "pages.nodes.error" }}';
+        }
+      },
+      async pushInbounds() {
+        const sm = this.syncModal;
+        sm.pushing = true;
+        const msg = await HttpUtil.post('/panel/api/nodes/sync/push/' + sm.node.id, { inboundIds: sm.selected });
+        sm.pushing = false;
+        if (msg && msg.success) {
+          const r = msg.obj || {};
+          this.$message.success('{{ i18n "pages.nodes.syncResult" }}: ' + (r.created || 0) + ' + / ' + (r.updated || 0) + ' ~' + (r.failed ? ', ' + r.failed + ' !' : ''));
+          await this.loadSyncInfo();
+        }
+      },
+      async pullInbounds() {
+        const sm = this.syncModal;
+        sm.pulling = true;
+        const msg = await HttpUtil.post('/panel/api/nodes/sync/pull/' + sm.node.id);
+        sm.pulling = false;
+        if (msg && msg.success) {
+          const r = msg.obj || {};
+          this.$message.success('{{ i18n "pages.nodes.syncResult" }}: ' + (r.created || 0) + ' + / ' + (r.updated || 0) + ' ~' + (r.failed ? ', ' + r.failed + ' !' : ''));
+        }
+      },
+      statusBadge(s) {
+        if (s === 'online') return 'success';
+        if (s === 'offline') return 'error';
+        return 'default';
+      },
+      statusText(s) {
+        if (s === 'online') return '{{ i18n "pages.nodes.online" }}';
+        if (s === 'offline') return '{{ i18n "pages.nodes.offline" }}';
+        return '{{ i18n "pages.nodes.unknown" }}';
+      },
+      fmtMs(v) {
+        if (v === undefined || v === null || isNaN(v)) return '—';
+        return Number(v).toFixed(1) + ' ms';
+      },
+      fmtPct(v) { return (Number(v) || 0).toFixed(1) + '%'; },
+      fmtMbps(v) { return (Number(v) || 0).toFixed(2) + ' Mbps'; },
+      fmtBytes(v) {
+        v = Number(v) || 0;
+        if (v < 1024) return v + ' B';
+        const units = ['KiB', 'MiB', 'GiB', 'TiB'];
+        let i = -1;
+        do { v /= 1024; i++; } while (v >= 1024 && i < units.length - 1);
+        return v.toFixed(i === 0 ? 0 : 1) + ' ' + units[i];
+      },
+      fmtUptime(sec) {
+        sec = Math.floor(Number(sec) || 0);
+        const d = Math.floor(sec / 86400);
+        const h = Math.floor((sec % 86400) / 3600);
+        const m = Math.floor((sec % 3600) / 60);
+        if (d > 0) return d + 'd ' + h + 'h ' + m + 'm';
+        if (h > 0) return h + 'h ' + m + 'm';
+        return m + 'm';
+      },
+      timeAgo(ms) {
+        if (!ms) return '';
+        const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+        if (s < 60) return s + 's';
+        if (s < 3600) return Math.floor(s / 60) + 'm';
+        if (s < 86400) return Math.floor(s / 3600) + 'h';
+        return Math.floor(s / 86400) + 'd';
+      },
+      async copyText(text) {
+        if (!text) return;
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          }
+          this.$message.success('{{ i18n "pages.nodes.copied" }}');
+        } catch (e) {
+          this.$message.error(String(e));
+        }
+      },
+    },
+    async mounted() {
+      await this.loadNodes(true);
+      await this.loadKey();
+    },
+  });
+</script>
+{{ template "page/body_end" .}}

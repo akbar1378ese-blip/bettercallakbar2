@@ -12,6 +12,7 @@ import (
 	"encoding/pem"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"os"
@@ -980,7 +981,7 @@ func runInfo(args []string) {
 		os.Exit(1)
 	}
 
-	asJSON, field := false, ""
+	asJSON, field, noIP := false, "", false
 	for i := 0; i < len(args); i++ {
 		key := strings.TrimPrefix(strings.TrimPrefix(args[i], "-"), "-")
 		if eq := strings.IndexByte(key, '='); eq >= 0 {
@@ -992,13 +993,17 @@ func runInfo(args []string) {
 		switch key {
 		case "json":
 			asJSON = true
+		case "no-ip":
+			// Skips the public-IP lookup so `info --json` answers instantly for
+			// node checks over SSH on boxes without outbound internet.
+			noIP = true
 		case "get":
 			if i+1 < len(args) {
 				i++
 				field = args[i]
 			}
 		default:
-			fmt.Fprintf(os.Stderr, "unknown argument for info: %q (use --json or --get <field>)\n", args[i])
+			fmt.Fprintf(os.Stderr, "unknown argument for info: %q (use --json, --no-ip or --get <field>)\n", args[i])
 			os.Exit(2)
 		}
 	}
@@ -1007,7 +1012,7 @@ func runInfo(args []string) {
 		emitInfoField(field)
 		return
 	}
-	info := collectPanelInfo(true)
+	info := collectPanelInfo(!noIP)
 	if asJSON {
 		out, err := json.MarshalIndent(info, "", "  ")
 		if err != nil {
@@ -1107,8 +1112,13 @@ func ctlDial() (net.Conn, error) {
 
 // ctlSend sends one command over conn and returns the panel's reply.
 func ctlSend(conn net.Conn, cmd string) (service.ControlResponse, error) {
+	return ctlSendData(conn, cmd, nil)
+}
+
+// ctlSendData is ctlSend with an optional JSON payload (inbounds.import).
+func ctlSendData(conn net.Conn, cmd string, data json.RawMessage) (service.ControlResponse, error) {
 	var resp service.ControlResponse
-	req, err := json.Marshal(service.ControlRequest{Cmd: cmd})
+	req, err := json.Marshal(service.ControlRequest{Cmd: cmd, Data: data})
 	if err != nil {
 		return resp, err
 	}
@@ -1151,10 +1161,15 @@ func ctlPing() bool {
 // and "restart" it into a second, port-colliding copy (see web/service/control.go).
 func runCtl(args []string) {
 	asJSON := false
+	readStdin := false
 	var cmd string
 	for _, a := range args {
 		if strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-") == "json" {
 			asJSON = true
+			continue
+		}
+		if strings.TrimPrefix(strings.TrimPrefix(a, "-"), "-") == "stdin" {
+			readStdin = true
 			continue
 		}
 		if cmd == "" {
@@ -1164,8 +1179,22 @@ func runCtl(args []string) {
 		fmt.Fprintf(os.Stderr, "unexpected argument: %q\n", a)
 		os.Exit(2)
 	}
+	var payload json.RawMessage
+	if readStdin {
+		raw, rerr := io.ReadAll(os.Stdin)
+		if rerr != nil {
+			fmt.Fprintln(os.Stderr, "reading stdin failed:", rerr)
+			os.Exit(1)
+		}
+		raw = bytes.TrimSpace(raw)
+		if !json.Valid(raw) {
+			fmt.Fprintln(os.Stderr, "stdin is not valid JSON")
+			os.Exit(2)
+		}
+		payload = json.RawMessage(raw)
+	}
 	if cmd == "" {
-		fmt.Fprintf(os.Stderr, "usage: vpn-ui ctl <command> [--json]\ncommands: %s\n",
+		fmt.Fprintf(os.Stderr, "usage: vpn-ui ctl <command> [--json] [--stdin]\ncommands: %s\n",
 			strings.Join(service.ControlCommands, ", "))
 		os.Exit(2)
 	}
@@ -1180,7 +1209,7 @@ func runCtl(args []string) {
 	}
 	defer conn.Close()
 
-	resp, err := ctlSend(conn, cmd)
+	resp, err := ctlSendData(conn, cmd, payload)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "control socket error:", err)
 		os.Exit(1)

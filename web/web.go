@@ -380,6 +380,10 @@ func (s *Server) startTask() {
 	s.vpnOutboundService.InitVpnOutbound()
 
 	s.customGeoService.EnsureOnStartup()
+	// Start auto-start reverse tunnels (super-admin configured). Each runs in its
+	// own goroutine and records per-tunnel errors, so one bad row cannot delay boot.
+	var tunnelSvc service.TunnelService
+	tunnelSvc.StartEnabledTunnels()
 	// Same crash-safety idea as the orphan reap below: a panel that died between an
 	// upload and its confirmation left a whole binary staged next to itself, and the
 	// token that made it installable died with the process.
@@ -652,6 +656,8 @@ func (s *Server) Stop() error {
 	// daemons), so they outlive the panel unless they are taken down explicitly.
 	s.vpnOutboundService.StopAll()
 	s.radiusService.Stop()
+	var tunnelSvc service.TunnelService
+	tunnelSvc.StopAllTunnels()
 	s.xrayService.StopXray()
 	if s.cron != nil {
 		s.cron.Stop()

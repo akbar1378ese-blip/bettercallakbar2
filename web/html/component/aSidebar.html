@@ -98,6 +98,16 @@
                         icon: 'team',
                         title: '{{ i18n "menu.admins"}}'
                     },
+                    {
+                        key: '{{ .base_path }}panel/nodes',
+                        icon: 'apartment',
+                        title: '{{ i18n "menu.nodes"}}'
+                    },
+                    {
+                        key: '{{ .base_path }}panel/tunnels',
+                        icon: 'swap',
+                        title: '{{ i18n "menu.tunnels"}}'
+                    },
                     {{ end }}
                     {{ if .perms.manageResellers }}
                     {

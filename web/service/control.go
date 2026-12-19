@@ -2,6 +2,7 @@ package service
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mhsanaei/3x-ui/v2/config"
+	"github.com/mhsanaei/3x-ui/v2/database/model"
 	"github.com/mhsanaei/3x-ui/v2/logger"
 )
 
@@ -51,9 +53,10 @@ const (
 	controlIdleTimeout  = 30 * time.Second
 	controlWriteTimeout = 10 * time.Second
 	// Ceiling on what one CONNECTION may send, so a rogue client cannot make the panel
-	// buffer unbounded input. A command is a single short JSON line and the CLI sends
-	// exactly one per connection, so this is orders of magnitude of headroom.
-	controlMaxRequest = 4 << 10
+	// buffer unbounded input. Ordinary commands are short JSON lines; an inbound
+	// import carries the exported inbounds (with clients) so it gets a larger cap,
+	// still bounded and reachable only by root over the 0600 unix socket.
+	controlMaxRequest = 16 << 20
 )
 
 // ControlCommands lists every command the socket accepts, in the order the CLI
@@ -66,21 +69,32 @@ var ControlCommands = []string{
 	"xray.restart",
 	"cores.restart-all",
 	"cores.status",
+	// Restart the whole panel process (SIGHUP: restart web + Xray) through the
+	// live panel, so it also works when the unit is not the thing supervising it.
+	"panel.restart",
+	// Inbound sync: export this panel's inbounds as JSON, or import a JSON array
+	// of inbounds from another panel. Used by the Nodes page over SSH.
+	"inbounds.export",
+	"inbounds.import",
 }
 
 // ControlRequest is one line of the socket protocol: a JSON object per line.
+// Data is only used by inbounds.import and carries the JSON array of inbounds.
 type ControlRequest struct {
-	Cmd string `json:"cmd"`
+	Cmd  string          `json:"cmd"`
+	Data json.RawMessage `json:"data,omitempty"`
 }
 
 // ControlResponse is the single JSON line sent back for each request. Error is
 // empty exactly when OK is true, so a client can branch on either.
 type ControlResponse struct {
-	OK    bool         `json:"ok"`
-	Cmd   string       `json:"cmd,omitempty"`
-	Msg   string       `json:"msg,omitempty"`
-	Error string       `json:"error,omitempty"`
-	Cores []CoreStatus `json:"cores,omitempty"`
+	OK       bool            `json:"ok"`
+	Cmd      string          `json:"cmd,omitempty"`
+	Msg      string          `json:"msg,omitempty"`
+	Error    string          `json:"error,omitempty"`
+	Cores    []CoreStatus    `json:"cores,omitempty"`
+	Inbounds json.RawMessage `json:"inbounds,omitempty"`
+	Sync     *NodeSyncResult `json:"sync,omitempty"`
 }
 
 // ControlSocketPath returns the control socket's path: vpn-ui.sock next to the
@@ -173,7 +187,7 @@ func serveControlConn(conn net.Conn) {
 		if jerr := json.Unmarshal([]byte(line), &req); jerr != nil {
 			resp = ControlResponse{Error: fmt.Sprintf("malformed request: %v", jerr)}
 		} else {
-			resp = handleControlCommand(strings.TrimSpace(req.Cmd))
+			resp = handleControlCommand(strings.TrimSpace(req.Cmd), req.Data)
 		}
 
 		_ = conn.SetWriteDeadline(time.Now().Add(controlWriteTimeout))
@@ -190,7 +204,7 @@ func serveControlConn(conn net.Conn) {
 // handleControlCommand executes one command against the LIVE panel's own services:
 // the same calls the web controllers make, so the CLI and the dashboard can never
 // diverge in behaviour.
-func handleControlCommand(cmd string) ControlResponse {
+func handleControlCommand(cmd string, data json.RawMessage) ControlResponse {
 	var xrayService XrayService
 	var coreService CoreService
 
@@ -234,6 +248,42 @@ func handleControlCommand(cmd string) ControlResponse {
 
 	case "cores.status":
 		return ControlResponse{OK: true, Cmd: cmd, Cores: coreService.GetCoresStatus()}
+
+	case "panel.restart":
+		// Replying first and signalling shortly after lets the CLI read its answer
+		// before the server sockets are replaced.
+		var panelService PanelService
+		if err := panelService.RestartPanel(700 * time.Millisecond); err != nil {
+			return ControlResponse{Cmd: cmd, Error: err.Error()}
+		}
+		return ControlResponse{OK: true, Cmd: cmd, Msg: "panel is restarting"}
+
+	case "inbounds.export":
+		var nodeService NodeService
+		items, err := nodeService.ExportInbounds(nil)
+		if err != nil {
+			return ControlResponse{Cmd: cmd, Error: err.Error()}
+		}
+		raw, err := json.Marshal(items)
+		if err != nil {
+			return ControlResponse{Cmd: cmd, Error: err.Error()}
+		}
+		return ControlResponse{OK: true, Cmd: cmd, Msg: fmt.Sprintf("%d inbound(s)", len(items)), Inbounds: raw}
+
+	case "inbounds.import":
+		var items []model.Inbound
+		if len(bytes.TrimSpace(data)) == 0 {
+			return ControlResponse{Cmd: cmd, Error: "inbounds.import requires a JSON array of inbounds on stdin"}
+		}
+		if err := json.Unmarshal(data, &items); err != nil {
+			return ControlResponse{Cmd: cmd, Error: fmt.Sprintf("invalid inbounds payload: %v", err)}
+		}
+		var nodeService NodeService
+		syncRes, err := nodeService.ApplyInboundSync(items)
+		if err != nil {
+			return ControlResponse{Cmd: cmd, Error: err.Error(), Sync: &syncRes}
+		}
+		return ControlResponse{OK: true, Cmd: cmd, Msg: fmt.Sprintf("applied %d inbound(s): %d created, %d updated, %d failed", syncRes.Total, syncRes.Created, syncRes.Updated, syncRes.Failed), Sync: &syncRes}
 
 	case "":
 		return ControlResponse{Error: "empty command (known: " + strings.Join(ControlCommands, ", ") + ")"}

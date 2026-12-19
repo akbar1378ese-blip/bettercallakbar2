@@ -1,0 +1,487 @@
+{{ template "page/head_start" .}}
+{{ template "page/head_end" .}}
+
+{{ template "page/body_start" .}}
+{{template "page/shell_start" . }}
+      <a-spin :spinning="spinning" :delay="300" tip='{{ i18n "loading"}}' size="large">
+        <transition name="list" appear>
+          <a-row :gutter="[16, 16]" :style="{ margin: 0 }">
+            <a-col :span="24">
+              <a-card hoverable :style="{ marginBottom: '16px' }">
+                <div :style="{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' }">
+                  <a-button type="primary" icon="plus" @click="openAdd()">
+                    {{ i18n "pages.tunnels.add" }}
+                  </a-button>
+                  <a-button icon="import" @click="openImport()">
+                    {{ i18n "pages.tunnels.importLink" }}
+                  </a-button>
+                  <a-button icon="reload" @click="loadTunnels(true)"></a-button>
+                  <span style="margin-left: auto; font-size: 12px; color: #8c8c8c">
+                    {{ i18n "pages.tunnels.autoRefresh" }}
+                  </span>
+                </div>
+                <a-alert type="info" show-icon :style="{ marginTop: '12px' }"
+                  :message='{{ i18n "pages.tunnels.roleHint" }}'></a-alert>
+              </a-card>
+
+              <a-card hoverable :bodyStyle="{ padding: 0 }">
+                <a-table :columns="columns" :row-key="r => r.id" :data-source="tunnels"
+                  :scroll="isMobile ? {} : { x: 1100 }" :pagination="false" bordered
+                  :locale='{ emptyText: `{{ i18n "pages.tunnels.noTunnels" }}` }'>
+
+                  <template slot="name" slot-scope="text, t">
+                    <div>
+                      <span :style="{ fontWeight: 500 }">[[ t.name ]]</span>
+                      <a-tag :color="t.role === 'server' ? 'green' : 'blue'" :style="{ marginLeft: '6px' }">
+                        [[ t.role === 'server' ? '{{ i18n "pages.tunnels.roleServer" }}' : '{{ i18n "pages.tunnels.roleClient" }}' ]]
+                      </a-tag>
+                    </div>
+                    <div style="font-size: 12px; color: #8c8c8c">#[[ t.id ]]</div>
+                  </template>
+
+                  <template slot="transport" slot-scope="text, t">
+                    <a-tag color="purple">[[ transportLabel(t.transport) ]]</a-tag>
+                    <div v-if="isWs(t.transport)" style="font-size: 12px; color: #8c8c8c">[[ t.path ]]</div>
+                  </template>
+
+                  <template slot="endpoint" slot-scope="text, t">
+                    <template v-if="t.role === 'server'">
+                      <div><a-icon type="arrow-down"></a-icon> [[ t.bindAddr ]]</div>
+                      <div v-if="t.advertiseAddr" style="font-size: 12px; color: #8c8c8c"><a-icon type="global"></a-icon> [[ t.advertiseAddr ]]</div>
+                      <div v-if="t.listenPorts && t.listenPorts.length" style="font-size: 12px; color: #8c8c8c">
+                        [[ t.listenPorts.slice(0, 4).join(', ') ]][[ t.listenPorts.length > 4 ? ' …' : '' ]]
+                      </div>
+                    </template>
+                    <template v-else>
+                      <div><a-icon type="arrow-up"></a-icon> [[ t.remoteAddr ]]</div>
+                      <div style="font-size: 12px; color: #8c8c8c">pool [[ t.poolSize ]]</div>
+                    </template>
+                  </template>
+
+                  <template slot="mappings" slot-scope="text, t">
+                    <span v-if="t.role === 'server'" style="font-family: monospace; font-size: 12px; white-space: pre-line">[[ t.mappings ]]</span>
+                    <span v-else style="color: #8c8c8c">—</span>
+                  </template>
+
+                  <template slot="live" slot-scope="text, t">
+                    <a-badge v-if="t.running" :status="t.connected ? 'success' : 'processing'"
+                      :text="t.connected ? '{{ i18n "pages.tunnels.connected" }}' : '{{ i18n "pages.tunnels.waiting" }}'" />
+                    <a-badge v-else status="default" :text="'{{ i18n "pages.tunnels.stopped" }}'" />
+                    <div v-if="t.running" style="font-size: 12px; color: #8c8c8c">
+                      <span v-if="t.role === 'server'">pool [[ t.pooledConns ]] · </span>
+                      [[ t.activeConns ]] [[ t.rttMs ? '· ' + t.rttMs.toFixed(1) + ' ms' : '' ]]
+                    </div>
+                    <a-tooltip v-if="t.lastError" :title="t.lastError">
+                      <div style="font-size: 12px; color: var(--error); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">
+                        [[ t.lastError ]]
+                      </div>
+                    </a-tooltip>
+                  </template>
+
+                  <template slot="traffic" slot-scope="text, t">
+                    <div style="font-size: 12px"><a-icon type="arrow-up" /> [[ fmtBytes(t.bytesUp) ]]</div>
+                    <div style="font-size: 12px"><a-icon type="arrow-down" /> [[ fmtBytes(t.bytesDown) ]]</div>
+                    <div style="font-size: 12px; color: #8c8c8c">[[ t.totalConns ]] [[ i18nText('conns') ]]</div>
+                  </template>
+
+                  <template slot="enabled" slot-scope="text, t">
+                    <a-switch :checked="t.enabled" size="small" @change="c => toggleEnabled(t, c)" />
+                  </template>
+
+                  <template slot="action" slot-scope="text, t">
+                    <a-dropdown :trigger="['click']">
+                      <a-icon @click="e => e.preventDefault()" type="more"
+                        :style="{ fontSize: '16px', textDecoration: 'bold' }"></a-icon>
+                      <a-menu slot="overlay" :theme="themeSwitcher.currentTheme">
+                        <a-menu-item v-if="!t.running" @click="startTunnel(t)">
+                          <a-icon type="play-circle"></a-icon>
+                          <span>{{ i18n "pages.tunnels.start" }}</span>
+                        </a-menu-item>
+                        <a-menu-item v-else @click="stopTunnel(t)">
+                          <a-icon type="pause-circle"></a-icon>
+                          <span>{{ i18n "pages.tunnels.stop" }}</span>
+                        </a-menu-item>
+                        <a-menu-item @click="openSetup(t)">
+                          <a-icon type="link"></a-icon>
+                          <span>{{ i18n "pages.tunnels.setupLink" }}</span>
+                        </a-menu-item>
+                        <a-menu-divider></a-menu-divider>
+                        <a-menu-item @click="openEdit(t)">
+                          <a-icon type="edit"></a-icon>
+                          <span>{{ i18n "edit" }}</span>
+                        </a-menu-item>
+                        <a-menu-item @click="delTunnel(t)">
+                          <span style="color: var(--error)">
+                            <a-icon type="delete"></a-icon>
+                            <span>{{ i18n "delete" }}</span>
+                          </span>
+                        </a-menu-item>
+                      </a-menu>
+                    </a-dropdown>
+                  </template>
+                </a-table>
+              </a-card>
+
+              <a-card hoverable :style="{ marginTop: '16px' }" size="small">
+                <div style="font-weight: 500; margin-bottom: 4px">{{ i18n "pages.tunnels.aboutTitle" }}</div>
+                <div style="font-size: 12px; color: #8c8c8c; line-height: 1.7">
+                  {{ i18n "pages.tunnels.about1" }}<br />
+                  {{ i18n "pages.tunnels.about2" }}<br />
+                  {{ i18n "pages.tunnels.attribution" }}
+                </div>
+              </a-card>
+            </a-col>
+          </a-row>
+        </transition>
+      </a-spin>
+
+      <!-- Add / edit tunnel -->
+      <a-modal :visible="modal.visible" :title="modal.title" :confirm-loading="modal.loading"
+        :mask-closable="false" width="720px" :ok-text="modal.okText" :cancel-text='{{ i18n "cancel" }}'
+        :class="themeSwitcher.currentTheme" @ok="submitTunnel" @cancel="modal.visible = false">
+        <a-form :colon="false" :label-col="{ md: { span: 7 } }" :wrapper-col="{ md: { span: 15 } }">
+          <a-form-item :label='{{ i18n "pages.tunnels.name" }}'>
+            <a-input v-model.trim="modal.form.name"></a-input>
+          </a-form-item>
+          <a-form-item :label='{{ i18n "pages.tunnels.role" }}'>
+            <a-radio-group v-model="modal.form.role" button-style="solid" @change="onRoleChange">
+              <a-radio-button value="server">{{ i18n "pages.tunnels.roleServer" }}</a-radio-button>
+              <a-radio-button value="client">{{ i18n "pages.tunnels.roleClient" }}</a-radio-button>
+            </a-radio-group>
+            <div style="font-size: 12px; color: #8c8c8c; margin-top: 4px">
+              [[ modal.form.role === 'server' ? '{{ i18n "pages.tunnels.roleServerDesc" }}' : '{{ i18n "pages.tunnels.roleClientDesc" }}' ]]
+            </div>
+          </a-form-item>
+          <a-form-item :label='{{ i18n "pages.tunnels.transport" }}'>
+            <a-select v-model="modal.form.transport" @change="onTransportChange">
+              <a-select-option value="tcp">TCP</a-select-option>
+              <a-select-option value="tcpmux">TCP-Mux</a-select-option>
+              <a-select-option value="ws">WebSocket</a-select-option>
+              <a-select-option value="wss">WebSocket + TLS (WSS)</a-select-option>
+              <a-select-option value="udp">UDP (KCP)</a-select-option>
+            </a-select>
+          </a-form-item>
+
+          <template v-if="modal.form.role === 'server'">
+            <a-form-item :label='{{ i18n "pages.tunnels.bindAddr" }}'>
+              <a-input v-model.trim="modal.form.bindAddr" placeholder="0.0.0.0:8443"></a-input>
+              <div style="font-size: 12px; color: #8c8c8c">{{ i18n "pages.tunnels.bindHint" }}</div>
+            </a-form-item>
+            <a-form-item :label='{{ i18n "pages.tunnels.advertiseAddr" }}'>
+              <a-input v-model.trim="modal.form.advertiseAddr" placeholder="1.2.3.4:8443"></a-input>
+              <div style="font-size: 12px; color: #8c8c8c">{{ i18n "pages.tunnels.advertiseHint" }}</div>
+            </a-form-item>
+            <a-form-item :label='{{ i18n "pages.tunnels.mappings" }}'>
+              <a-textarea v-model="modal.form.mappings" :rows="4" placeholder="443=127.0.0.1:8443&#10;10000-10009"></a-textarea>
+              <div style="font-size: 12px; color: #8c8c8c; white-space: pre-line">{{ i18n "pages.tunnels.mappingsHint" }}</div>
+            </a-form-item>
+            <a-form-item v-if="isWs(modal.form.transport)" :label='{{ i18n "pages.tunnels.path" }}'>
+              <a-input v-model.trim="modal.form.path" placeholder="/vpnui-tunnel"></a-input>
+            </a-form-item>
+          </template>
+
+          <template v-else>
+            <a-form-item :label='{{ i18n "pages.tunnels.remoteAddr" }}'>
+              <a-input v-model.trim="modal.form.remoteAddr" placeholder="1.2.3.4:8443"></a-input>
+            </a-form-item>
+            <a-form-item v-if="isWs(modal.form.transport)" :label='{{ i18n "pages.tunnels.path" }}'>
+              <a-input v-model.trim="modal.form.path" placeholder="/vpnui-tunnel"></a-input>
+            </a-form-item>
+            <a-form-item :label='{{ i18n "pages.tunnels.token" }}'>
+              <a-input-password v-model.trim="modal.form.token"
+                :placeholder="modal.isEdit && modal.original.hasToken ? '{{ i18n "pages.tunnels.editSecretHint" }}' : ''"></a-input-password>
+            </a-form-item>
+            <a-form-item v-if="isTls(modal.form.transport)" :label='{{ i18n "pages.tunnels.fingerprint" }}'>
+              <a-input v-model.trim="modal.form.fingerprint"
+                :placeholder="modal.isEdit && modal.original.fingerprint ? '{{ i18n "pages.tunnels.editSecretHint" }}' : 'SHA-256'"></a-input>
+              <div style="font-size: 12px; color: #8c8c8c">{{ i18n "pages.tunnels.fingerprintHint" }}</div>
+            </a-form-item>
+          </template>
+
+          <a-form-item :label='{{ i18n "pages.tunnels.poolSize" }}'>
+            <a-input-number v-model="modal.form.poolSize" :min="1" :max="64" style="width: 100%"></a-input-number>
+            <div style="font-size: 12px; color: #8c8c8c">{{ i18n "pages.tunnels.poolHint" }}</div>
+          </a-form-item>
+          <a-form-item :label='{{ i18n "pages.tunnels.enabled" }}'>
+            <a-switch v-model="modal.form.enabled"></a-switch>
+            <span style="margin-left: 8px; font-size: 12px; color: #8c8c8c">{{ i18n "pages.tunnels.enabledHint" }}</span>
+          </a-form-item>
+        </a-form>
+      </a-modal>
+
+      <!-- Setup link + token -->
+      <a-modal :visible="setupModal.visible" :title="setupModal.title" :footer="null" width="760px"
+        :class="themeSwitcher.currentTheme" @cancel="setupModal.visible = false">
+        <a-spin :spinning="setupModal.loading">
+          <template v-if="setupModal.data">
+            <a-alert type="info" show-icon
+              :message="setupModal.data.role === 'server' ? '{{ i18n "pages.tunnels.serverSetupHint" }}' : '{{ i18n "pages.tunnels.clientSetupHint" }}'"
+              :style="{ marginBottom: '12px' }"></a-alert>
+            <a-form :colon="false" :label-col="{ md: { span: 5 } }" :wrapper-col="{ md: { span: 19 } }">
+              <a-form-item :label='{{ i18n "pages.tunnels.setupLink" }}'>
+                <a-textarea :value="setupModal.data.link" :rows="3" readonly style="font-family: monospace; font-size: 12px"></a-textarea>
+                <a-button icon="copy" style="margin-top: 6px" @click="copyText(setupModal.data.link)">{{ i18n "pages.tunnels.copyLink" }}</a-button>
+              </a-form-item>
+              <a-form-item :label='{{ i18n "pages.tunnels.token" }}'>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap">
+                  <a-input :value="setupModal.data.token" readonly style="flex: 1 1 320px; font-family: monospace; font-size: 12px"></a-input>
+                  <a-button icon="copy" @click="copyText(setupModal.data.token)">{{ i18n "pages.tunnels.copyToken" }}</a-button>
+                </div>
+                <div style="font-size: 12px; color: #8c8c8c; margin-top: 4px">{{ i18n "pages.tunnels.tokenSecretHint" }}</div>
+              </a-form-item>
+              <a-form-item v-if="setupModal.data.fingerprint" :label='{{ i18n "pages.tunnels.fingerprint" }}'>
+                <a-input :value="setupModal.data.fingerprint" readonly style="font-family: monospace; font-size: 12px"></a-input>
+              </a-form-item>
+              <a-form-item v-if="setupModal.data.mappings && setupModal.data.mappings.length" :label='{{ i18n "pages.tunnels.mappings" }}'>
+                <div style="font-family: monospace; font-size: 12px; white-space: pre-line">[[ setupModal.data.mappings.join('\n') ]]</div>
+              </a-form-item>
+              <a-form-item :label='{{ i18n "pages.tunnels.guideTitle" }}'>
+                <div style="font-size: 12px; color: #8c8c8c; line-height: 1.8">
+                  {{ i18n "pages.tunnels.guideSteps" }}
+                </div>
+              </a-form-item>
+            </a-form>
+          </template>
+          <a-alert v-if="setupModal.error" type="error" show-icon :message="setupModal.error"></a-alert>
+        </a-spin>
+      </a-modal>
+
+      <!-- Import setup link -->
+      <a-modal :visible="importModal.visible" :title="importModal.title" :confirm-loading="importModal.loading"
+        width="680px" :ok-text='{{ i18n "pages.tunnels.importLinkBtn" }}' :cancel-text='{{ i18n "cancel" }}'
+        :class="themeSwitcher.currentTheme" @ok="parseAndPrefill" @cancel="importModal.visible = false">
+        <a-alert type="info" show-icon :message='{{ i18n "pages.tunnels.importLinkDesc" }}' :style="{ marginBottom: '12px' }"></a-alert>
+        <a-textarea v-model.trim="importModal.link" :rows="4" placeholder="vpnui-tunnel://setup?d=..."
+          style="font-family: monospace; font-size: 12px"></a-textarea>
+      </a-modal>
+{{template "page/shell_end" . }}
+
+{{template "page/body_scripts" .}}
+{{template "component/aSidebar" .}}
+{{template "component/aThemeSwitch" .}}
+
+<script>
+  const columns = [
+    { title: '{{ i18n "pages.tunnels.name" }}', key: 'name', align: 'left', width: 170, scopedSlots: { customRender: 'name' } },
+    { title: '{{ i18n "pages.tunnels.transport" }}', key: 'transport', align: 'center', width: 130, scopedSlots: { customRender: 'transport' } },
+    { title: '{{ i18n "pages.tunnels.endpoint" }}', key: 'endpoint', align: 'left', width: 190, scopedSlots: { customRender: 'endpoint' } },
+    { title: '{{ i18n "pages.tunnels.mappings" }}', key: 'mappings', align: 'left', width: 160, scopedSlots: { customRender: 'mappings' } },
+    { title: '{{ i18n "pages.tunnels.live" }}', key: 'live', align: 'left', width: 190, scopedSlots: { customRender: 'live' } },
+    { title: '{{ i18n "pages.tunnels.traffic" }}', key: 'traffic', align: 'center', width: 120, scopedSlots: { customRender: 'traffic' } },
+    { title: '{{ i18n "pages.tunnels.enabled" }}', key: 'enabled', align: 'center', width: 80, scopedSlots: { customRender: 'enabled' } },
+    { title: '', align: 'center', width: 40, scopedSlots: { customRender: 'action' } },
+  ];
+
+  const TRANSPORT_LABELS = { tcp: 'TCP', tcpmux: 'TCP-Mux', ws: 'WS', wss: 'WSS', udp: 'UDP' };
+  const TEXT = { conns: '{{ i18n "pages.tunnels.conns" }}' };
+
+  function emptyTunnelForm() {
+    return {
+      id: 0, name: '', role: 'server', transport: 'tcp', bindAddr: '0.0.0.0:8443',
+      advertiseAddr: '', mappings: '', remoteAddr: '', path: '/vpnui-tunnel',
+      token: '', fingerprint: '', poolSize: 4, enabled: true,
+    };
+  }
+
+  const app = new Vue({
+    delimiters: ['[[', ']]'],
+    mixins: [MediaQueryMixin],
+    el: '#app',
+    data: {
+      themeSwitcher,
+      pageTitle: '{{ i18n "pages.tunnels.title" }}',
+      pageClass: '',
+      spinning: false,
+      tunnels: [],
+      columns,
+      pollTimer: null,
+      modal: {
+        visible: false, loading: false, isEdit: false,
+        title: '{{ i18n "pages.tunnels.add" }}', okText: '{{ i18n "sure" }}',
+        original: {}, form: emptyTunnelForm(),
+      },
+      setupModal: { visible: false, loading: false, title: '', error: '', data: null },
+      importModal: { visible: false, loading: false, title: '{{ i18n "pages.tunnels.importLink" }}', link: '' },
+    },
+    methods: {
+      i18nText(k) { return TEXT[k] || k; },
+      transportLabel(t) { return TRANSPORT_LABELS[t] || t; },
+      isWs(t) { return t === 'ws' || t === 'wss'; },
+      isTls(t) { return t === 'tcp' || t === 'tcpmux' || t === 'wss' || t === 'udp'; },
+      async loadTunnels(showSpin) {
+        if (showSpin) this.spinning = true;
+        const msg = await HttpUtil.get('/panel/api/tunnels/list');
+        if (showSpin) this.spinning = false;
+        if (!msg || !msg.success) return;
+        this.tunnels = msg.obj || [];
+      },
+      async refreshQuiet() {
+        if (document.hidden) return;
+        const msg = await HttpUtil.get('/panel/api/tunnels/list');
+        if (msg && msg.success) this.tunnels = msg.obj || [];
+      },
+      openAdd() {
+        this.modal.form = emptyTunnelForm();
+        this.modal.original = {};
+        this.modal.isEdit = false;
+        this.modal.title = '{{ i18n "pages.tunnels.add" }}';
+        this.modal.okText = '{{ i18n "sure" }}';
+        this.modal.visible = true;
+      },
+      openEdit(t) {
+        const form = Object.assign(emptyTunnelForm(), {
+          id: t.id, name: t.name, role: t.role, transport: t.transport,
+          bindAddr: t.bindAddr || '', advertiseAddr: t.advertiseAddr || '',
+          mappings: t.mappings || '', remoteAddr: t.remoteAddr || '',
+          path: t.path || '/vpnui-tunnel', token: '', fingerprint: '',
+          poolSize: t.poolSize || 4, enabled: !!t.enabled,
+        });
+        this.modal.form = form;
+        this.modal.original = Object.assign({}, t);
+        this.modal.isEdit = true;
+        this.modal.title = '{{ i18n "pages.tunnels.edit" }}';
+        this.modal.okText = '{{ i18n "sure" }}';
+        this.modal.visible = true;
+      },
+      onRoleChange() {
+        const f = this.modal.form;
+        if (f.role === 'server' && !f.mappings) f.mappings = '';
+      },
+      onTransportChange() {
+        const f = this.modal.form;
+        if (this.isWs(f.transport) && !f.path) f.path = '/vpnui-tunnel';
+      },
+      async submitTunnel() {
+        const f = this.modal.form;
+        if (!f.name) {
+          this.$message.error('{{ i18n "pages.tunnels.name" }}');
+          return;
+        }
+        this.modal.loading = true;
+        const payload = Object.assign({}, f, {
+          enabled: f.enabled ? 'true' : 'false',
+          poolSize: f.poolSize || 4,
+        });
+        delete payload.id;
+        if (payload.role === 'server') {
+          payload.remoteAddr = '';
+          payload.token = '';
+          payload.fingerprint = '';
+        } else {
+          payload.bindAddr = '';
+          payload.advertiseAddr = '';
+          payload.mappings = '';
+        }
+        const url = this.modal.isEdit ? ('/panel/api/tunnels/update/' + f.id) : '/panel/api/tunnels/add';
+        const msg = await HttpUtil.post(url, payload);
+        this.modal.loading = false;
+        if (msg && msg.success) {
+          this.modal.visible = false;
+          await this.loadTunnels();
+        }
+      },
+      delTunnel(t) {
+        this.$confirm({
+          title: '{{ i18n "pages.tunnels.del" }}' + ': ' + t.name,
+          content: '{{ i18n "pages.tunnels.delConfirm" }}',
+          class: themeSwitcher.currentTheme,
+          okText: '{{ i18n "delete" }}',
+          cancelText: '{{ i18n "cancel" }}',
+          onOk: async () => {
+            const msg = await HttpUtil.post('/panel/api/tunnels/del/' + t.id);
+            if (msg && msg.success) await this.loadTunnels();
+          },
+        });
+      },
+      async startTunnel(t) {
+        const msg = await HttpUtil.post('/panel/api/tunnels/start/' + t.id);
+        if (msg && msg.success) {
+          this.$message.success('{{ i18n "pages.tunnels.startDone" }}');
+          await this.loadTunnels();
+        }
+      },
+      async stopTunnel(t) {
+        const msg = await HttpUtil.post('/panel/api/tunnels/stop/' + t.id);
+        if (msg && msg.success) {
+          this.$message.success('{{ i18n "pages.tunnels.stopDone" }}');
+          await this.loadTunnels();
+        }
+      },
+      async toggleEnabled(t, checked) {
+        const msg = await HttpUtil.post('/panel/api/tunnels/enable/' + t.id, { enabled: checked ? 'true' : 'false' });
+        await this.loadTunnels();
+      },
+      async openSetup(t) {
+        this.setupModal = { visible: true, loading: true, title: '{{ i18n "pages.tunnels.setupLink" }}' + ' — ' + t.name, error: '', data: null };
+        const msg = await HttpUtil.get('/panel/api/tunnels/setup/' + t.id);
+        this.setupModal.loading = false;
+        if (msg && msg.success) {
+          this.setupModal.data = msg.obj;
+        } else {
+          this.setupModal.error = (msg && msg.msg) || '{{ i18n "pages.nodes.error" }}';
+        }
+      },
+      openImport() {
+        this.importModal.link = '';
+        this.importModal.visible = true;
+      },
+      async parseAndPrefill() {
+        const link = this.importModal.link;
+        if (!link) return;
+        this.importModal.loading = true;
+        const msg = await HttpUtil.post('/panel/api/tunnels/parse-link', { link });
+        this.importModal.loading = false;
+        if (!msg || !msg.success || !msg.obj) return;
+        const inData = msg.obj;
+        this.importModal.visible = false;
+        this.modal.form = Object.assign(emptyTunnelForm(), {
+          name: inData.name || 'imported', role: 'client', transport: inData.transport,
+          remoteAddr: inData.remoteAddr, path: inData.path || '/vpnui-tunnel',
+          token: inData.token || '', fingerprint: inData.fingerprint || '',
+          poolSize: inData.poolSize || 4, enabled: true,
+        });
+        this.modal.original = {};
+        this.modal.isEdit = false;
+        this.modal.title = '{{ i18n "pages.tunnels.importLink" }}';
+        this.modal.okText = '{{ i18n "sure" }}';
+        this.modal.visible = true;
+      },
+      fmtBytes(v) {
+        v = Number(v) || 0;
+        if (v < 1024) return v + ' B';
+        const units = ['KiB', 'MiB', 'GiB', 'TiB'];
+        let i = -1;
+        do { v /= 1024; i++; } while (v >= 1024 && i < units.length - 1);
+        return v.toFixed(i === 0 ? 0 : 1) + ' ' + units[i];
+      },
+      async copyText(text) {
+        if (!text) return;
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+          }
+          this.$message.success('{{ i18n "pages.nodes.copied" }}');
+        } catch (e) {
+          this.$message.error(String(e));
+        }
+      },
+    },
+    async mounted() {
+      await this.loadTunnels(true);
+      this.pollTimer = setInterval(() => this.refreshQuiet(), 3000);
+    },
+    beforeDestroy() {
+      if (this.pollTimer) clearInterval(this.pollTimer);
+    },
+  });
+</script>
+{{ template "page/body_end" .}}

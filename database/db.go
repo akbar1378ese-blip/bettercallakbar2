@@ -48,6 +48,9 @@ func initModels() error {
 		&model.HistoryOfSeeders{},
 		&model.CustomGeoResource{},
 		&model.ApiToken{},
+		// Node linking and the in-panel reverse tunnel engine (v1.9.12).
+		&model.Node{},
+		&model.ReverseTunnel{},
 	}
 	for _, model := range models {
 		if err := db.AutoMigrate(model); err != nil {

@@ -19,6 +19,8 @@ type APIController struct {
 	BaseController
 	inboundController *InboundController
 	serverController  *ServerController
+	nodeController    *NodeController
+	tunnelController  *TunnelController
 	Tgbot             service.Tgbot
 }
 
@@ -95,6 +97,13 @@ func (a *APIController) initRouter(g *gin.RouterGroup, customGeo *service.Custom
 	// Extra routes
 	// Mails the entire SQLite DB (every admin's inbounds, client credentials, and
 	// the users table with its bcrypt hashes) to a Telegram chat: escalation-class.
+	// Nodes and Tunnels APIs: super-admin only, gated inside each controller.
+	a.nodeController = NewNodeController(api)
+	a.tunnelController = NewTunnelController(api)
+
+	// Panel-to-panel node API: sibling of /panel/api at the base path, key auth.
+	NewNodeAPIController(g)
+
 	api.GET("/backuptotgbot", requireOverviewManage(), a.BackuptoTgbot)
 }
 

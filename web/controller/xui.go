@@ -47,6 +47,10 @@ func (a *XUIController) initRouter(g *gin.RouterGroup) {
 	// run their own resellers. The escalation that opens (assigning someone else's
 	// inbound to a reseller you then log in as) is closed in the service.
 	g.GET("/resellers", requirePerm(model.PermManageResellers), a.resellers)
+	// Multi-node linking and the in-panel reverse tunnel engine are super-admin
+	// operations end to end; the sidebar hides them for every other admin.
+	g.GET("/nodes", requireSuperAdmin(), a.nodes)
+	g.GET("/tunnels", requireSuperAdmin(), a.tunnels)
 
 	a.settingController = NewSettingController(g)
 	a.xraySettingController = NewXraySettingController(g)
@@ -126,4 +130,14 @@ func (a *XUIController) admins(c *gin.Context) {
 // resellers renders the Resellers management page.
 func (a *XUIController) resellers(c *gin.Context) {
 	html(c, "resellers.html", "pages.resellers.title", nil)
+}
+
+// nodes renders the Nodes page (super admin only).
+func (a *XUIController) nodes(c *gin.Context) {
+	html(c, "nodes.html", "pages.nodes.title", nil)
+}
+
+// tunnels renders the in-panel reverse tunnel page (super admin only).
+func (a *XUIController) tunnels(c *gin.Context) {
+	html(c, "tunnels.html", "pages.tunnels.title", nil)
 }

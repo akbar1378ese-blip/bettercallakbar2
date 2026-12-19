@@ -147,6 +147,9 @@ var defaultValueMap = map[string]string{
 	// getString treats a key missing from this map as an ERROR rather than as unset,
 	// so every read before the first save would come back as a failure.
 	"coreConfigOverrides": "",
+	// Node linking: the API key this panel accepts on /panel/node-api. Empty
+	// means none has been generated yet; NodeService creates it on first use.
+	"nodeApiKey": "",
 }
 
 // SettingService provides business logic for application settings management.

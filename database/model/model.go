@@ -821,3 +821,66 @@ type ApiToken struct {
 
 // TableName pins the table name.
 func (ApiToken) TableName() string { return "api_tokens" }
+
+// Node is a remote panel linked to this one for status monitoring, latency and
+// speed tests, remote restarts and inbound sync. Linking is either panel-to-panel
+// with an API key (Method "api") or over SSH with a password/key (Method "ssh").
+//
+// Secrets carry json:"-" so no generic encoder can ever leak them: the service
+// layer returns a redacted view for lists and only the node API handler compares
+// the local key directly.
+type Node struct {
+	Id            int     `json:"id" gorm:"primaryKey;autoIncrement"`
+	Name          string  `json:"name" gorm:"not null"`
+	Method        string  `json:"method" gorm:"default:api"` // api | ssh
+	Address       string  `json:"address" gorm:"not null"`
+	Port          int     `json:"port"`
+	UseTLS        bool    `json:"useTls" gorm:"column:use_tls"`
+	BasePath      string  `json:"basePath"`
+	ApiKey        string  `json:"-" gorm:"column:api_key"`
+	SshUser       string  `json:"sshUser" gorm:"column:ssh_user"`
+	SshPassword   string  `json:"-" gorm:"column:ssh_password"`
+	SshKey        string  `json:"-" gorm:"column:ssh_key"`
+	Remark        string  `json:"remark"`
+	Enable        bool    `json:"enable" gorm:"column:enable"`
+	LastStatus    string  `json:"lastStatus"`
+	LastLatencyMs float64 `json:"lastLatencyMs"`
+	LastError     string  `json:"lastError"`
+	LastCheckedAt int64   `json:"lastCheckedAt"`
+	CreatedAt     int64   `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt     int64   `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+}
+
+// TableName pins the table name.
+func (Node) TableName() string { return "nodes" }
+
+// Tunnel is one persisted reverse tunnel configuration. The panel starts the
+// enabled rows at boot and keeps their live state in memory (see
+// web/service/tunnel.go).
+//
+// Role "server" is the listening/Iran side: it binds the transport on BindAddr
+// and the forwarded ports from Mappings. Role "client" is the dialling/kharej
+// side: it connects to RemoteAddr and forwards user connections to the mapped
+// targets. Token, certificate and key are secrets and never appear in list JSON.
+type ReverseTunnel struct {
+	Id            int    `json:"id" gorm:"primaryKey;autoIncrement"`
+	Name          string `json:"name" gorm:"not null"`
+	Role          string `json:"role" gorm:"default:server"` // server | client
+	Enabled       bool   `json:"enabled" gorm:"column:enabled"`
+	Transport     string `json:"transport" gorm:"default:tcp"`
+	BindAddr      string `json:"bindAddr"`
+	RemoteAddr    string `json:"remoteAddr"`
+	AdvertiseAddr string `json:"advertiseAddr"`
+	Path          string `json:"path"`
+	Token         string `json:"-" gorm:"column:token"`
+	Fingerprint   string `json:"fingerprint"`
+	CertPEM       string `json:"-" gorm:"column:cert_pem"`
+	KeyPEM        string `json:"-" gorm:"column:key_pem"`
+	PoolSize      int    `json:"poolSize"`
+	Mappings      string `json:"mappings"`
+	CreatedAt     int64  `json:"createdAt" gorm:"autoCreateTime:milli"`
+	UpdatedAt     int64  `json:"updatedAt" gorm:"autoUpdateTime:milli"`
+}
+
+// TableName pins the table name.
+func (ReverseTunnel) TableName() string { return "tunnels" }
