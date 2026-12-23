@@ -1,4 +1,4 @@
-﻿name: Build release binary
+name: Build release binary
 
 permissions:
   contents: write
@@ -24,7 +24,7 @@ jobs:
           submodules: recursive
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
